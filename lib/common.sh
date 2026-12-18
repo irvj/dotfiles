@@ -5,10 +5,11 @@
 # it up.
 
 # apt packages for the Linux routes (vps, proxmox, workstation).
-# NOTE: glow and newsboat are intentionally absent. glow comes from the Charm
-# apt repo; newsboat comes from the snap store, because the apt build trails
-# upstream by several releases and is missing entirely from some (24.04 has no
-# newsboat at all). Both are handled separately in update.sh.
+# NOTE: glow, newsboat, and weechat are intentionally absent. glow comes from
+# the Charm apt repo; newsboat comes from the snap store, because the apt build
+# trails upstream by several releases and is missing entirely from some (24.04
+# has no newsboat at all). weechat has its own list below. All three are
+# handled separately in update.sh.
 APT_PACKAGES=(
   git
   curl
@@ -38,6 +39,22 @@ SNAP_APT_PACKAGES=(
   squashfuse
 )
 
+# WeeChat, installed everywhere APT_PACKAGES is except on a Proxmox VE host.
+# The packages come from weechat.org's own apt repo, which follows upstream
+# releases; the distribution's build trails by several (24.04 ships 4.1). On a
+# release weechat.org does not build for, the same package names install the
+# distribution's build instead. The first four are the set weechat.org's own
+# instructions install; weechat-python also runs the vimode script.
+# weechat-headless lets update.sh apply the tracked settings without opening
+# the UI.
+WEECHAT_APT_PACKAGES=(
+  weechat-curses
+  weechat-plugins
+  weechat-python
+  weechat-perl
+  weechat-headless
+)
+
 # Docker Engine, from Docker's own apt repo, on the vps and workstation routes
 # only — never proxmox or mac.
 DOCKER_APT_PACKAGES=(
@@ -65,6 +82,7 @@ BREW_PACKAGES=(
   starship
   glow
   newsboat
+  weechat
 )
 
 # zsh plugins, cloned into ~/.zsh/<repo name> and sourced by zshrc.

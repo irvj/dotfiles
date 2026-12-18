@@ -232,7 +232,8 @@ init_linux() {
   # A Proxmox VE host needs full-upgrade: plain upgrade holds back packages
   # that pull in new dependencies (a new kernel series, pve-manager), leaving
   # the host partially upgraded. Containers on the proxmox platform are not
-  # PVE hosts and use upgrade. The host also skips newsboat and its snapd.
+  # PVE hosts and use upgrade. The host also skips newsboat and its snapd, and
+  # weechat.
   PVE_HOST=false
   APT_UPGRADE="upgrade"
   if command -v pveversion &>/dev/null; then
@@ -296,10 +297,11 @@ docker_wanted() {
   fi
 }
 
-# Prints "<distro> <codename>" for Docker's apt repo, which is published per
-# distribution. Derivatives (Mint, Pop!_OS, LMDE) name the Ubuntu or Debian
-# release they are built on; anything else prints nothing.
-docker_release() {
+# Prints "<distro> <codename>" for the third-party apt repos published per
+# distribution (Docker's and weechat.org's). Derivatives (Mint, Pop!_OS, LMDE)
+# name the Ubuntu or Debian release they are built on; anything else prints
+# nothing.
+distro_release() {
   [[ -r /etc/os-release ]] || return 0
   (
     . /etc/os-release
@@ -329,7 +331,7 @@ ensure_docker_repo() {
     return 0
   fi
 
-  read -r distro codename <<< "$(docker_release)"
+  read -r distro codename <<< "$(distro_release)"
   if [[ -z "$codename" ]]; then
     warn "no Docker apt repo for this distribution, skipping docker"
     return 1
@@ -364,14 +366,73 @@ ensure_docker_group() {
   info "added $user to the docker group; log in again to use docker without sudo"
 }
 
+# Add weechat.org's apt repo before the one `apt-get update`, so weechat
+# follows upstream releases rather than the distribution's build. The repo is
+# added only once its Release file lists this release and architecture. Until
+# then the same package names install the distribution's build, and a later
+# run adds the repo when weechat.org publishes one; apt then upgrades to it.
+# Returns non-zero when the repo is not in place.
+ensure_weechat_repo() {
+  local distro codename arch release key rc=0
+  local base="https://weechat.org"
+
+  if [[ -f /etc/apt/sources.list.d/weechat.sources ]]; then
+    return 0
+  fi
+
+  read -r distro codename <<< "$(distro_release)"
+  if [[ -z "$codename" ]]; then
+    info "no weechat.org repo for this distribution, using its own weechat"
+    return 1
+  fi
+  arch=$(dpkg --print-architecture)
+
+  # curl exits 22 on an HTTP error: weechat.org has no such release. Anything
+  # else is a network failure, which is worth a warning.
+  release=$(fetch -fsSL "$base/$distro/dists/$codename/Release" 2>/dev/null) || rc=$?
+  if [[ $rc -eq 22 ]] || { [[ $rc -eq 0 ]] && ! grep -q "^Architectures:.* $arch\( \|$\)" <<< "$release"; }; then
+    info "weechat.org has no $codename $arch build, using the distribution's weechat"
+    return 1
+  fi
+  if [[ $rc -ne 0 ]]; then
+    warn "weechat.org repo unavailable, using the distribution's weechat"
+    return 1
+  fi
+
+  if ! key=$(fetch -fsSL "$base/dev/info/debian_repository_signing_key_asc/") ||
+    ! grep -q -- "-----BEGIN PGP PUBLIC KEY BLOCK-----" <<< "$key"; then
+    warn "weechat.org signing key unavailable, using the distribution's weechat"
+    return 1
+  fi
+  $SUDO install -m 0755 -d /etc/apt/keyrings
+  printf '%s\n' "$key" | $SUDO tee /etc/apt/keyrings/weechat.asc > /dev/null
+  $SUDO chmod a+r /etc/apt/keyrings/weechat.asc
+  if ! printf '%s\n' \
+    "Types: deb" \
+    "URIs: $base/$distro" \
+    "Suites: $codename" \
+    "Components: main" \
+    "Architectures: $arch" \
+    "Signed-By: /etc/apt/keyrings/weechat.asc" | \
+    $SUDO tee /etc/apt/sources.list.d/weechat.sources > /dev/null; then
+    warn "could not add the weechat.org apt repo, using the distribution's weechat"
+    return 1
+  fi
+  info "added the weechat.org apt repo"
+}
+
 # Upgrade system packages and install the declared set, adding glow and Docker
-# when their repos are available.
+# when their repos are available, and weechat from its own repo when it has
+# one for this release.
 update_apt() {
   local output packages nr_conf nr_want docker=false
 
   packages=("${APT_PACKAGES[@]}")
   if ! $PVE_HOST; then
     packages+=("${SNAP_APT_PACKAGES[@]}")
+    # without the repo, the distribution's weechat installs instead
+    ensure_weechat_repo || true
+    packages+=("${WEECHAT_APT_PACKAGES[@]}")
   fi
   if ensure_charm_repo; then
     packages+=(glow)
@@ -766,6 +827,22 @@ install_claude_config() {
   fi
 }
 
+# Apply the tracked WeeChat settings wherever WeeChat is installed (every
+# route but a Proxmox VE host). Runs after the private sync, so a private
+# overlay reflects this run's pull.
+install_weechat_config() {
+  local output
+
+  if ! command -v weechat-headless &>/dev/null; then
+    return 0
+  fi
+  if ! output=$("$DOTFILES/weechat/install-config.sh" 2>&1); then
+    warn "weechat config install failed" "$output"
+    return 0
+  fi
+  success "$output"
+}
+
 # Fetch the external OpenCode skills.
 update_skills() {
   local output
@@ -815,6 +892,22 @@ update_zsh_plugins() {
 
   if ! $updated; then
     success "zsh plugins up to date"
+  fi
+}
+
+# Install or update the tracked WeeChat scripts wherever WeeChat is installed.
+update_weechat_scripts() {
+  local output
+
+  if ! command -v weechat &>/dev/null; then
+    return 0
+  fi
+  if ! output=$("$DOTFILES/weechat/update-scripts.sh" 2>&1); then
+    warn "weechat script update failed" "$output"
+  elif [[ "$output" == *"up to date" ]]; then
+    success "$output"
+  else
+    info "$output"
   fi
 }
 
@@ -898,10 +991,12 @@ sync_private
 install_newsboat_config
 install_opencode_config
 install_claude_config
+install_weechat_config
 update_skills
 
 # plugins
 update_zsh_plugins
+update_weechat_scripts
 sync_lazyvim
 
 finish

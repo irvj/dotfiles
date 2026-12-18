@@ -1,0 +1,265 @@
+# WeeChat commands applied by weechat/install-config.sh on every dotup, one per
+# line, run in order. Lines starting with # are skipped. Each is passed to
+# WeeChat as written; ${...} and ; need no escaping. Servers and credentials
+# never belong here: add servers inside WeeChat, where they are kept in its own
+# config, and passwords with /secure.
+
+# --- liminal salt ---
+
+# Colors are terminal palette slots rather than absolute values. WeeChat
+# cannot take hex colors, and slots 16-255 are the fixed xterm cube, which
+# would not match the palette. The terminal already carries Liminal Salt in
+# slots 0-15 (see ghostty/config and windows-terminal/liminal-salt.json), so
+# going through those slots reproduces the real palette and follows the
+# terminal between its dark and light variants on its own, as newsboat/config
+# does. WeeChat's named colors (cyan, green, ...) are slots 0-15 already; the
+# options set here are the ones whose defaults are cube numbers, plus those
+# given a Liminal Salt role.
+#
+#   0  stone300    8  sage600
+#   1  red400      9  red300
+#   2  sage500    10  sage300
+#   3  amber400   11  amber400
+#   4  blue400    12  blue400
+#   5  orange400  13  orange400
+#   6  teal400    14  teal400
+#   7  beige500   15  beige300
+#
+# Roles follow newsboat/config and the OpenCode theme: sage (10) marks the
+# selection and the accent, teal (6) the chrome, amber (3) what needs
+# attention, red errors and departures, sage600 (8) anything muted.
+
+# chat text rides the terminal's own background and foreground
+/set weechat.color.chat default
+/set weechat.color.chat_bg default
+/set weechat.color.chat_time 8
+/set weechat.color.chat_time_delimiters 8
+/set weechat.color.chat_delimiters 8
+/set weechat.color.chat_host 8
+/set weechat.color.chat_buffer 15
+/set weechat.color.chat_channel 15
+/set weechat.color.chat_server 6
+/set weechat.color.chat_day_change 6
+/set weechat.color.chat_value 6
+/set weechat.color.chat_value_null 4
+/set weechat.color.chat_tags 1
+/set weechat.color.chat_status_enabled 2
+/set weechat.color.chat_status_disabled 1
+/set weechat.color.chat_inactive_window 8
+/set weechat.color.chat_inactive_buffer 8
+/set weechat.color.chat_prefix_buffer_inactive_buffer 8
+/set weechat.color.chat_read_marker 10
+/set weechat.color.chat_read_marker_bg default
+
+# line prefixes
+/set weechat.color.chat_prefix_action 15
+/set weechat.color.chat_prefix_buffer 7
+/set weechat.color.chat_prefix_error 9
+/set weechat.color.chat_prefix_join 2
+/set weechat.color.chat_prefix_quit 1
+/set weechat.color.chat_prefix_network 6
+/set weechat.color.chat_prefix_more 5
+/set weechat.color.chat_prefix_suffix 8
+
+# nicks: your own in bold beige, everyone else hashed across the accents
+/set weechat.color.chat_nick 6
+/set weechat.color.chat_nick_self *15
+/set weechat.color.chat_nick_other 6
+/set weechat.color.chat_nick_prefix 10
+/set weechat.color.chat_nick_suffix 10
+/set weechat.color.chat_nick_offline 8
+/set weechat.color.chat_nick_offline_highlight default
+/set weechat.color.chat_nick_offline_highlight_bg 0
+/set weechat.color.chat_nick_colors "2,3,4,5,6,10,9"
+/set weechat.color.nicklist_away 8
+/set weechat.color.nicklist_group 2
+
+# a highlight is marked in amber; search matches and emphasis take the sage
+# selection, dark text on the accent as in newsboat's selected row
+/set weechat.color.chat_highlight 0
+/set weechat.color.chat_highlight_bg 3
+/set weechat.color.chat_text_found 0
+/set weechat.color.chat_text_found_bg 10
+/set weechat.color.emphasized 0
+/set weechat.color.emphasized_bg 10
+
+# input line and bar contents
+/set weechat.color.input_actions 10
+/set weechat.color.input_text_not_found 9
+/set weechat.color.item_away 3
+/set weechat.color.bar_more 5
+/set weechat.color.separator 8
+
+# status bar items; hotlist activity matches the buflist below
+/set weechat.color.status_time 7
+/set weechat.color.status_number 6
+/set weechat.color.status_name *15
+/set weechat.color.status_name_tls *15
+/set weechat.color.status_name_insecure 9
+/set weechat.color.status_filter 2
+/set weechat.color.status_more 3
+/set weechat.color.status_mouse 10
+/set weechat.color.status_nicklist_count 7
+/set weechat.color.status_data_highlight *3
+/set weechat.color.status_data_private *10
+/set weechat.color.status_data_msg 6
+/set weechat.color.status_data_other 7
+/set weechat.color.status_count_highlight 3
+/set weechat.color.status_count_private 10
+/set weechat.color.status_count_msg 6
+/set weechat.color.status_count_other 7
+
+# bars: the title takes teal chrome, matching newsboat's title bar. The status
+# bar sits on the darkest slot instead, since it carries colored items that
+# would not read on teal.
+#
+# Dark text on an accent is never bold here, nor below: terminals that show
+# bold in bright colors (Windows Terminal by default) would turn slot 0 into
+# sage600 gray, which barely reads on the accent.
+/set weechat.bar.title.color_fg 0
+/set weechat.bar.title.color_bg 6
+/set weechat.bar.title.color_bg_inactive 8
+/set weechat.bar.title.color_delim 0
+/set weechat.bar.status.color_fg default
+/set weechat.bar.status.color_bg 0
+/set weechat.bar.status.color_bg_inactive default
+/set weechat.bar.status.color_delim 8
+/set weechat.bar.input.color_delim 8
+/set weechat.bar.nicklist.color_delim 8
+
+# buffer list: the current buffer takes the sage selection, and its number,
+# nick prefix, and name switch to dark text on it
+/set buflist.format.buffer_current "${color:,10}${format_buffer}"
+/set buflist.format.number "${color:${if:${current_buffer}?0:6}}${number}${if:${number_displayed}?.: }"
+/set buflist.format.nick_prefix "${if:${current_buffer}?${color:0}:${color_nick_prefix}}${nick_prefix}"
+/set buflist.format.hotlist_none "${color:${if:${current_buffer}?0:default}}"
+/set buflist.format.hotlist_low "${color:7}"
+/set buflist.format.hotlist_message "${color:6}"
+/set buflist.format.hotlist_private "${color:10}"
+/set buflist.format.hotlist_highlight "${color:3}"
+/set buflist.format.hotlist " ${color:8}(${hotlist}${color:8})"
+/set buflist.format.hotlist_separator "${color:8},"
+/set buflist.format.lag " ${color:8}[${color:3}${lag}${color:8}]"
+
+# irc
+/set irc.color.input_nick *10
+/set irc.color.item_channel_modes 7
+/set irc.color.item_lag_counting 7
+/set irc.color.item_lag_finished 3
+/set irc.color.item_nick_modes 7
+/set irc.color.item_tls_version_ok 2
+/set irc.color.item_tls_version_deprecated 3
+/set irc.color.item_tls_version_insecure 1
+/set irc.color.list_buffer_line_selected 0
+/set irc.color.list_buffer_line_selected_bg 10
+/set irc.color.message_account 6
+/set irc.color.message_chghost 3
+/set irc.color.message_join 2
+/set irc.color.message_kick 1
+/set irc.color.message_quit 1
+/set irc.color.message_setname 3
+/set irc.color.notice 10
+/set irc.color.reason_kick 7
+/set irc.color.reason_quit 8
+/set irc.color.topic_current default
+/set irc.color.topic_new 6
+/set irc.color.topic_old 8
+/set irc.color.nick_prefixes "y:9;q:9;a:6;o:10;h:5;v:3;*:4"
+# topics often carry mIRC colors, which would not read on the teal title bar;
+# this strips them only where the title bar shows the topic
+/set irc.look.topic_strip_colors on
+
+# logger: lines replayed from the last session when a buffer opens are muted
+/set logger.color.backlog_line 8
+/set logger.color.backlog_end 8
+
+# fset, the option browser: the selected line takes the sage selection with
+# dark text, and the parts of its buffer title colored for emphasis turn dark
+# to read on the teal title bar
+/set fset.color.line_selected_bg1 10
+/set fset.color.line_selected_bg2 10
+/set fset.color.title_count_options 0
+/set fset.color.title_current_option 0
+/set fset.color.title_filter 0
+/set fset.color.title_marked_options 0
+/set fset.color.title_sort 0
+/set fset.color.line_marked_bg1 0
+/set fset.color.line_marked_bg2 0
+/set fset.color.color_name 8
+/set fset.color.description 8
+/set fset.color.name_changed 3
+/set fset.color.type 5
+/set fset.color.value 6
+/set fset.color.value_changed 3
+/set fset.color.allowed_values_selected 0
+/set fset.color.color_name_selected 0
+/set fset.color.default_value_selected 0
+/set fset.color.description_selected 0
+/set fset.color.file_selected 0
+/set fset.color.file_changed_selected 0
+/set fset.color.index_selected 0
+/set fset.color.marked_selected 0
+/set fset.color.max_selected 0
+/set fset.color.min_selected 0
+/set fset.color.name_selected 0
+/set fset.color.name_changed_selected 0
+/set fset.color.option_selected 0
+/set fset.color.option_changed_selected 0
+/set fset.color.parent_name_selected 0
+/set fset.color.parent_value_selected 0
+/set fset.color.quotes_selected 0
+/set fset.color.quotes_changed_selected 0
+/set fset.color.section_selected 0
+/set fset.color.section_changed_selected 0
+/set fset.color.string_values_selected 0
+/set fset.color.type_selected 0
+/set fset.color.unmarked_selected 0
+/set fset.color.value_selected 0
+/set fset.color.value_changed_selected 0
+/set fset.color.value_undef_selected 0
+
+# script, the script manager: the same selection
+/set script.color.text_bg_selected 10
+/set script.color.status_autoloaded 4
+/set script.color.text_date 8
+/set script.color.text_delimiters 8
+/set script.color.text_description 7
+/set script.color.text_extension 8
+/set script.color.text_name 6
+/set script.color.text_version 3
+/set script.color.text_version_loaded 8
+/set script.color.text_selected 0
+/set script.color.text_date_selected 0
+/set script.color.text_description_selected 0
+/set script.color.text_extension_selected 0
+/set script.color.text_name_selected 0
+/set script.color.text_tags_selected 0
+/set script.color.text_version_selected 0
+/set script.color.text_version_loaded_selected 0
+
+# --- vimode ---
+
+# weechat/update-scripts.sh installs vimode.py. Its README recommends the mode
+# indicator at the start of the input bar and the pending keys (vi_buffer) at
+# its end; the rest is WeeChat's default input bar.
+/set weechat.bar.input.items "mode_indicator+[input_prompt]+(away),[input_search],[input_paste],input_text,[vi_buffer]"
+
+# Mode colors follow the nvim lualine theme (nvim/lua/lualine/themes): dark
+# text on sage for normal, teal for insert, red for replace. Command and
+# search, which lualine has no match for, take blue and amber.
+/set plugins.var.python.vimode.mode_indicator_prefix " "
+/set plugins.var.python.vimode.mode_indicator_suffix " "
+/set plugins.var.python.vimode.mode_indicator_normal_color 0
+/set plugins.var.python.vimode.mode_indicator_normal_color_bg 10
+/set plugins.var.python.vimode.mode_indicator_insert_color 0
+/set plugins.var.python.vimode.mode_indicator_insert_color_bg 6
+/set plugins.var.python.vimode.mode_indicator_replace_color 0
+/set plugins.var.python.vimode.mode_indicator_replace_color_bg 1
+/set plugins.var.python.vimode.mode_indicator_cmd_color 0
+/set plugins.var.python.vimode.mode_indicator_cmd_color_bg 4
+/set plugins.var.python.vimode.mode_indicator_search_color 0
+/set plugins.var.python.vimode.mode_indicator_search_color_bg 3
+
+# vimode warns at every start inside tmux that Esc may be slow to register.
+# tmux.conf already sets escape-time 0, the fix that warning points to.
+/set plugins.var.python.vimode.no_warn on
