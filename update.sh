@@ -368,9 +368,11 @@ ensure_docker_group() {
 
 # Add weechat.org's apt repo before the one `apt-get update`, so weechat
 # follows upstream releases rather than the distribution's build. The repo is
-# added only once its Release file lists this release and architecture. Until
-# then the same package names install the distribution's build, and a later
-# run adds the repo when weechat.org publishes one; apt then upgrades to it.
+# added only once it publishes this release and architecture, which its Release
+# file shows by indexing main/binary-<arch>/Packages (it has no Architectures
+# field). Until then the same package names install the distribution's build,
+# and a later run adds the repo when weechat.org publishes one; apt then
+# upgrades to it.
 # Returns non-zero when the repo is not in place.
 ensure_weechat_repo() {
   local distro codename arch release key rc=0
@@ -390,7 +392,7 @@ ensure_weechat_repo() {
   # curl exits 22 on an HTTP error: weechat.org has no such release. Anything
   # else is a network failure, which is worth a warning.
   release=$(fetch -fsSL "$base/$distro/dists/$codename/Release" 2>/dev/null) || rc=$?
-  if [[ $rc -eq 22 ]] || { [[ $rc -eq 0 ]] && ! grep -q "^Architectures:.* $arch\( \|$\)" <<< "$release"; }; then
+  if [[ $rc -eq 22 ]] || { [[ $rc -eq 0 ]] && ! grep -q " main/binary-$arch/Packages$" <<< "$release"; }; then
     info "weechat.org has no $codename $arch build, using the distribution's weechat"
     return 1
   fi
@@ -895,22 +897,6 @@ update_zsh_plugins() {
   fi
 }
 
-# Install or update the tracked WeeChat scripts wherever WeeChat is installed.
-update_weechat_scripts() {
-  local output
-
-  if ! command -v weechat &>/dev/null; then
-    return 0
-  fi
-  if ! output=$("$DOTFILES/weechat/update-scripts.sh" 2>&1); then
-    warn "weechat script update failed" "$output"
-  elif [[ "$output" == *"up to date" ]]; then
-    success "$output"
-  else
-    info "$output"
-  fi
-}
-
 # Sync LazyVim plugins. Runs after install.sh sets up the LazyVim config and
 # after neovim is upgraded, so plugins sync against the binary they run on.
 sync_lazyvim() {
@@ -996,7 +982,6 @@ update_skills
 
 # plugins
 update_zsh_plugins
-update_weechat_scripts
 sync_lazyvim
 
 finish

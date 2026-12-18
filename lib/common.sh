@@ -44,9 +44,8 @@ SNAP_APT_PACKAGES=(
 # releases; the distribution's build trails by several (24.04 ships 4.1). On a
 # release weechat.org does not build for, the same package names install the
 # distribution's build instead. The first four are the set weechat.org's own
-# instructions install; weechat-python also runs the vimode script.
-# weechat-headless lets update.sh apply the tracked settings without opening
-# the UI.
+# instructions install. weechat-headless lets update.sh apply the tracked
+# settings without opening the UI.
 WEECHAT_APT_PACKAGES=(
   weechat-curses
   weechat-plugins
