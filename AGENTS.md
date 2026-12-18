@@ -23,10 +23,9 @@ Liminal Salt visual theme and the current symlink-based installation model.
   plugin lists, plus Linux release-architecture detection.
 - `newsboat/` contains the tracked Liminal Salt newsboat configuration and the
   script that places it, with any private overlay, where newsboat reads it.
-- `weechat/` contains the tracked WeeChat settings (Liminal Salt colors and
-  vimode setup) as `/set` commands, the script that applies them through a
-  headless WeeChat, and the script that installs the vimode script. It never
-  holds IRC servers or credentials.
+- `weechat/` contains the tracked WeeChat settings (the Liminal Salt colors)
+  as `/set` commands and the script that applies them through a headless
+  WeeChat. It never holds IRC servers or credentials.
 - `nvim/` contains LazyVim overrides and the tracked Liminal Salt theme.
 - `claude/` contains the tracked Claude Code settings, Claude-only
   instructions, and Liminal Salt theme, and the script that places them into

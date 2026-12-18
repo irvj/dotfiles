@@ -143,7 +143,6 @@
 
 # irc
 /set irc.color.input_nick *10
-/set irc.color.item_channel_modes 7
 /set irc.color.item_lag_counting 7
 /set irc.color.item_lag_finished 3
 /set irc.color.item_nick_modes 7
@@ -236,30 +235,3 @@
 /set script.color.text_tags_selected 0
 /set script.color.text_version_selected 0
 /set script.color.text_version_loaded_selected 0
-
-# --- vimode ---
-
-# weechat/update-scripts.sh installs vimode.py. Its README recommends the mode
-# indicator at the start of the input bar and the pending keys (vi_buffer) at
-# its end; the rest is WeeChat's default input bar.
-/set weechat.bar.input.items "mode_indicator+[input_prompt]+(away),[input_search],[input_paste],input_text,[vi_buffer]"
-
-# Mode colors follow the nvim lualine theme (nvim/lua/lualine/themes): dark
-# text on sage for normal, teal for insert, red for replace. Command and
-# search, which lualine has no match for, take blue and amber.
-/set plugins.var.python.vimode.mode_indicator_prefix " "
-/set plugins.var.python.vimode.mode_indicator_suffix " "
-/set plugins.var.python.vimode.mode_indicator_normal_color 0
-/set plugins.var.python.vimode.mode_indicator_normal_color_bg 10
-/set plugins.var.python.vimode.mode_indicator_insert_color 0
-/set plugins.var.python.vimode.mode_indicator_insert_color_bg 6
-/set plugins.var.python.vimode.mode_indicator_replace_color 0
-/set plugins.var.python.vimode.mode_indicator_replace_color_bg 1
-/set plugins.var.python.vimode.mode_indicator_cmd_color 0
-/set plugins.var.python.vimode.mode_indicator_cmd_color_bg 4
-/set plugins.var.python.vimode.mode_indicator_search_color 0
-/set plugins.var.python.vimode.mode_indicator_search_color_bg 3
-
-# vimode warns at every start inside tmux that Esc may be slow to register.
-# tmux.conf already sets escape-time 0, the fix that warning points to.
-/set plugins.var.python.vimode.no_warn on
