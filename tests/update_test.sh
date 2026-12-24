@@ -90,6 +90,20 @@ test_step_count_includes_the_pull_after_starting_over() {
   assert_output "$restarted"
 }
 
+test_finish_time_includes_the_pull_after_starting_over() {
+  local git time
+  setup_home mac
+  push_upstream README.md "changed"
+  git=$(command -v git)
+  # a slow pull; every other git command runs as usual
+  printf '#!/bin/bash\n[[ "$*" != *" pull "*--ff-only* ]] || /bin/sleep 4\nexec "%s" "$@"\n' "$git" > "$HOME/.local/bin/git"
+  chmod +x "$HOME/.local/bin/git"
+  dotup
+  assert_output "dotfiles updated"
+  time=$(sed -n 's/.*steps finished in 0:0*\([0-9][0-9]*\)$/\1/p' <<< "$OUTPUT")
+  [[ "$time" -ge 4 ]] || fail "the finish time leaves out the pull"
+}
+
 test_live_window_lists_the_pull_after_starting_over() {
   local window
   command -v python3 > /dev/null || skip "python3 not installed"

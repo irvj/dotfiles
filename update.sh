@@ -144,13 +144,14 @@ elif [[ -z "${DOTUP_REVISION:-}" ]]; then
   if [[ "$(git -C "$DOTFILES" rev-parse HEAD)" != "$revision" ]]; then
     clear_window
     ui_cleanup
-    DOTUP_REVISION="$revision" exec "$DOTFILES/update.sh"
+    DOTUP_REVISION="$revision" DOTUP_SECONDS="$SECONDS" exec "$DOTFILES/update.sh"
   fi
 else
-  # started over: carry on with the log, and list what the pull did
+  # started over: carry on with the clock and the log, and list what the pull did
+  SECONDS=${DOTUP_SECONDS:-$SECONDS}
   ui_init resume
   count=$(git -C "$DOTFILES" diff --name-only "$DOTUP_REVISION" HEAD | wc -l | tr -d ' ')
-  unset DOTUP_REVISION
+  unset DOTUP_REVISION DOTUP_SECONDS
   carry_over "dotfiles" "dotfiles updated ($count files changed)"
 fi
 
