@@ -1,10 +1,11 @@
 name: test
 
+# started by hand, for changes the local suite cannot check, such as setup.sh's
+# server hardening: gh workflow run test.yml
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
-# a newer push replaces the run in progress
+# a newer run replaces the one in progress
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true

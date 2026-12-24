@@ -45,7 +45,7 @@ Liminal Salt visual theme and the current symlink-based installation model.
 - `tests/` contains the test suite (`run.sh`), its stub tools, and the real
   `dotup` (`smoke.sh`, and `sudo_smoke.sh` with a password prompt) and `vps`
   setup (`setup_smoke.sh`) runs for CI.
-  `.github/workflows/` runs them all.
+  `.github/workflows/` runs them all, only when started by hand.
 
 ## Change Rules
 
@@ -84,5 +84,7 @@ Liminal Salt visual theme and the current symlink-based installation model.
 ## Verification
 
 After shell or nvim script changes, run `tests/run.sh`, which includes `bash -n`
-and ShellCheck. Add a test for each bug fixed or behavior changed. Inspect
+and ShellCheck. Add a test for each bug fixed or behavior changed.
+Nothing runs on a push; for changes to `setup.sh`'s server hardening or the apt
+steps, suggest starting the GitHub workflow (`gh workflow run test.yml`). Inspect
 `git diff` and `git status`; preserve unrelated worktree changes.

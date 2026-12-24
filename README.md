@@ -114,7 +114,7 @@ Only one `dotup` runs at a time. If the dotfiles pull fails (offline, or local c
 
 ## Tests
 
-`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; tests that need ShellCheck, nvim, or python3 are skipped where it is missing. GitHub Actions runs it on every push, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`) and the real `vps` route on a throwaway Ubuntu server, checked by logging in to it (`tests/setup_smoke.sh`), and `dotup` in a terminal as a user whose `sudo` asks for a password (`tests/sudo_smoke.sh`). All three refuse to run outside CI.
+`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; tests that need ShellCheck, nvim, or python3 are skipped where it is missing. Nothing runs on a push. `gh workflow run test.yml` starts the same suite on GitHub Actions, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`) and the real `vps` route on a throwaway Ubuntu server, checked by logging in to it (`tests/setup_smoke.sh`), and `dotup` in a terminal as a user whose `sudo` asks for a password (`tests/sudo_smoke.sh`). All three refuse to run outside CI.
 
 Steps the environment cannot work without — the pull, the package manager, linking configs — stop the run. Everything else reports a warning and carries on. The exit status is `0` for a clean run, `1` when it stopped, and `2` when it finished with warnings.
 
