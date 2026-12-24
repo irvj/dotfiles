@@ -105,11 +105,15 @@ Run `dotup` from any shell. It brings the machine to the state its route declare
 
 Linux package-configuration prompts never appear during `dotup`: apt answers each with its default and keeps locally modified config files. If another process such as unattended-upgrades holds apt's locks, `dotup` waits up to 10 minutes for it.
 
+On a terminal, `dotup` shows the last three results, the running step with its elapsed time, and a bar counting steps; without one, it prints a line per result. Either way it ends with a summary of what was updated and, for each problem, the lines of output that matter. The full log is `~/.local/state/dotfiles/dotup.log`, with the previous run's beside it as `dotup.log.1`.
+
+No step waits for input. If `sudo` needs a password, `dotup` asks for it once at the start; a step that asks for anything later is stopped and reported. Each step also has a generous time limit, except the apt upgrade, since stopping it partway could leave packages half installed.
+
 Only one `dotup` runs at a time. If the dotfiles pull fails (offline, or local commits that have diverged), it warns and continues with the current checkout. A real file where a config link belongs, such as an existing `~/.zshrc`, is moved to a timestamped `.backup` beside it.
 
 ## Tests
 
-`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; the lint and nvim tests are skipped where ShellCheck or nvim is missing. GitHub Actions runs it on every push, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`, which refuses to run outside CI).
+`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; tests that need ShellCheck, nvim, or python3 are skipped where it is missing. GitHub Actions runs it on every push, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`, which refuses to run outside CI).
 
 Steps the environment cannot work without — the pull, the package manager, linking configs — stop the run. Everything else reports a warning and carries on. The exit status is `0` for a clean run, `1` when it stopped, and `2` when it finished with warnings.
 

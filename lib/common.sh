@@ -105,7 +105,7 @@ fetch() {
 # download URL from an empty version, which 404s and hands tar an HTML page.
 latest_tag() {
   local repo="$1" tag
-  tag=$(fetch -sI "https://github.com/$repo/releases/latest" \
+  tag=$(fetch -sSI "https://github.com/$repo/releases/latest" \
     | sed -n 's#^[Ll]ocation:.*/tag/v\{0,1\}\([^[:space:]]*\).*#\1#p')
   if [[ -z "$tag" ]]; then
     echo "Error: could not resolve latest release tag for $repo" >&2

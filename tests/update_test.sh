@@ -2,16 +2,34 @@
 
 test_mac_clean_run_twice() {
   setup_home mac
-  dotup; assert_status 0; assert_output "update complete"
-  dotup; assert_status 0; assert_output "update complete"
+  dotup; assert_status 0; assert_output "steps finished in"
+  dotup; assert_status 0; assert_output "steps finished in"
   refute_called "sudo "
+}
+
+test_mac_cask_failure_does_not_stop_the_run() {
+  setup_home mac
+  stub brew <<< '[[ "$*" != "upgrade --cask" ]] || { echo "sudo: a password is required"; exit 1; }'
+  dotup
+  assert_status 2
+  assert_output "cask upgrade failed"
+  assert_output "likely cause: it needs your password"
+  assert_called "opencode --version"
+}
+
+test_log_keeps_the_previous_run() {
+  setup_home mac
+  dotup
+  dotup
+  grep -q '^\$ brew update' "$HOME/.local/state/dotfiles/dotup.log" || fail "command not logged"
+  [[ -f "$HOME/.local/state/dotfiles/dotup.log.1" ]] || fail "previous log lost"
 }
 
 test_linux_clean_run_twice() {
   setup_home workstation
   mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerdFont"
-  dotup; assert_status 0; assert_output "update complete"
-  dotup; assert_status 0; assert_output "update complete"
+  dotup; assert_status 0; assert_output "steps finished in"
+  dotup; assert_status 0; assert_output "steps finished in"
   refute_called "brew "
 }
 
@@ -49,12 +67,13 @@ test_pull_conflict_leaves_checkout_intact() {
   ! grep -q '^<<<<<<<' "$HOME/.dotfiles/zshrc" || fail "conflict markers left behind"
 }
 
-test_reexec_after_update_sh_changes() {
+test_starts_over_in_the_pulled_version() {
   setup_home mac
-  push_upstream update.sh "# changed"
+  push_upstream lib/common.sh "BREW_PACKAGES+=(newly-declared)"
   dotup
   assert_status 0
-  assert_output "dotfiles updated"
+  assert_output "dotfiles updated (1 files changed)"
+  assert_called "newly-declared"
   [[ "$(grep -c '^brew update' "$CALLS")" -eq 1 ]] || fail "steps did not run exactly once"
   [[ ! -L "$HOME/.dotfiles/.update.lock" ]] || fail "lock left behind"
 }

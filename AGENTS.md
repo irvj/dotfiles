@@ -16,9 +16,13 @@ Liminal Salt visual theme and the current symlink-based installation model.
   updates tools, reinstalls links, and updates plugins. Install logic lives
   here rather than in `setup.sh`, so every step must also work on a machine
   that has none of it yet. Essential steps abort (exit 1); optional ones warn
-  and continue (exit 2).
+  and continue (exit 2). No step may wait for input.
 - `sync-private.sh` syncs the optional private extension and materializes
   whatever it provides into the locations those applications read.
+- `lib/ui.sh` runs the steps `update.sh` queues with `plan`, each in the
+  background with no input, a time limit, and its output logged, and draws the
+  progress and summary. Steps report through `success`, `changed`, `note`,
+  `warn`, and `die`, and run commands through `run`.
 - `lib/common.sh` is the single source of truth for apt, Homebrew, and zsh
   plugin lists, plus Linux release-architecture detection.
 - `newsboat/` contains the tracked Liminal Salt newsboat configuration and the

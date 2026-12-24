@@ -7,9 +7,10 @@ set -eo pipefail
 # plugins. setup.sh bootstraps a machine and then hands off to this script, so
 # every step must also work on a machine that has none of it yet.
 #
-# Steps the environment cannot work without abort the run; optional steps
-# report a warning and carry on. Exit status: 0 clean, 1 aborted, 2 finished
-# with warnings.
+# The work is a list of steps, queued at the bottom and run by lib/ui.sh, which
+# also draws the progress. Steps never wait for input. Steps the environment
+# cannot work without abort the run; optional ones report a warning and carry
+# on. Exit status: 0 clean, 1 aborted, 2 finished with warnings.
 
 DOTFILES="$HOME/.dotfiles"
 PLATFORM_FILE="$DOTFILES/.platform"
@@ -30,38 +31,13 @@ done
 # below rely on.
 export PATH="$HOME/.cargo/bin:$HOME/.opencode/bin:$HOME/.local/bin:/usr/local/bin:$PATH"
 
-# --- output helpers ---
+# the display, and the functions steps report through
+source "$DOTFILES/lib/ui.sh"
 
-GREEN='\033[0;32m'
-YELLOW='\033[0;33m'
-RED='\033[0;31m'
-NC='\033[0m'
-
-# Status lines: ✓ done or up to date, → changed, ✗ failed.
-success() { echo -e "${GREEN}✓${NC} $1"; }
-info()    { echo -e "${YELLOW}→${NC} $1"; }
-error()   { echo -e "${RED}✗${NC} $1"; }
-
-WARNINGS=()
-REBOOT_NEEDED=false
-
-# Abort the run: report the failure and any captured output.
-die() {
-  error "$1"
-  if [[ -n "${2:-}" ]]; then
-    echo "$2"
-  fi
+# Stop before any step has run.
+abort() {
+  echo "${RED}✗${NC} $1" >&2
   exit 1
-}
-
-# Record a failure in an optional step and carry on. The run exits 2 at the
-# end, after listing every warning.
-warn() {
-  error "$1"
-  if [[ -n "${2:-}" ]]; then
-    echo "$2"
-  fi
-  WARNINGS+=("$1")
 }
 
 # Second column of `snap list` is the version; empty when the snap is absent.
@@ -98,13 +74,13 @@ acquire_lock() {
     # the PID survives the re-exec in pull_dotfiles, so the lock may be ours
     if [[ "$owner" != "$$" ]]; then
       if [[ -n "$owner" && "$(ps -p "$owner" -o command= 2>/dev/null)" == *update.sh* ]]; then
-        die "another dotup is already running (pid $owner)"
+        abort "another dotup is already running (pid $owner)"
       fi
       rm -f "$LOCK"
-      ln -s "$$" "$LOCK" 2>/dev/null || die "could not lock $LOCK"
+      ln -s "$$" "$LOCK" 2>/dev/null || abort "could not lock $LOCK"
     fi
   fi
-  trap 'rm -f "$LOCK"' EXIT
+  trap 'ui_cleanup; rm -f "$LOCK"' EXIT
 }
 
 acquire_lock
@@ -113,7 +89,7 @@ acquire_lock
 
 if [[ ! -f "$PLATFORM_FILE" ]] || $RESET_PLATFORM; then
   echo ""
-  info "no .platform file found. select your platform:"
+  echo "select your platform:"
   echo ""
   echo "  1) mac"
   echo "  2) vps"
@@ -127,17 +103,16 @@ if [[ ! -f "$PLATFORM_FILE" ]] || $RESET_PLATFORM; then
       2) PLATFORM="vps"; break ;;
       3) PLATFORM="proxmox"; break ;;
       4) PLATFORM="workstation"; break ;;
-      *) error "invalid choice"; echo "" ;;
+      *) echo "  invalid choice"; echo "" ;;
     esac
   done
   echo "$PLATFORM" > "$PLATFORM_FILE"
-  success "platform set to $PLATFORM"
 fi
 
 PLATFORM=$(cat "$PLATFORM_FILE")
 case "$PLATFORM" in
   mac|vps|proxmox|workstation) ;;
-  *) die "unknown platform '$PLATFORM' in $PLATFORM_FILE" ;;
+  *) abort "unknown platform '$PLATFORM' in $PLATFORM_FILE" ;;
 esac
 
 # --- dotfiles ---
@@ -147,11 +122,11 @@ esac
 # below to install. When the pull fails, the run continues with the checkout as
 # it is.
 pull_dotfiles() {
-  local before after output changed count
+  local before after count
 
   before=$(git -C "$DOTFILES" rev-parse HEAD)
-  if ! output=$(git -C "$DOTFILES" pull --no-rebase --ff-only 2>&1); then
-    warn "dotfiles pull failed, continuing with the current checkout" "$output"
+  if ! run git -C "$DOTFILES" pull --no-rebase --ff-only; then
+    warn "dotfiles pull failed, continuing with the current checkout"
     return 0
   fi
   after=$(git -C "$DOTFILES" rev-parse HEAD)
@@ -160,25 +135,15 @@ pull_dotfiles() {
     success "dotfiles up to date"
     return 0
   fi
-
-  changed=$(git -C "$DOTFILES" diff --name-only "$before" "$after")
-  count=$(grep -c . <<< "$changed" || true)
-  info "dotfiles updated ($count files changed)"
-
-  # Re-exec with the updated script if update.sh itself changed. The platform
-  # choice is already saved, so -p is not passed on to ask again.
-  if grep -qx "update.sh" <<< "$changed"; then
-    exec "$DOTFILES/update.sh" --skip-pull
-  fi
+  count=$(git -C "$DOTFILES" diff --name-only "$before" "$after" | wc -l | tr -d ' ')
+  changed "dotfiles updated ($count files changed)"
 }
 
 # --- system packages: mac ---
 
-# Update Homebrew, install any missing declared formulae, upgrade everything,
-# and report version changes for neovim, lazygit, and starship.
-update_brew() {
-  local output brew_bin nvim_before lazygit_before starship_before
-  local tool before after
+# Settings shared by every brew step.
+init_brew() {
+  local brew_bin
 
   # brew is on PATH in an interactive shell through zshrc, but not under
   # setup.sh straight after installing it
@@ -190,32 +155,37 @@ update_brew() {
       fi
     done
   fi
-  command -v brew &>/dev/null || die "homebrew not found"
+  command -v brew &>/dev/null || abort "homebrew not found"
 
-  # we run `brew update` explicitly below, so suppress the implicit
-  # auto-update that otherwise fires (and dumps its summary to the terminal)
-  # before every brew install/upgrade; also drop the post-command env hints
+  # `brew update` is a step of its own, so suppress the implicit one before
+  # every install and upgrade; also drop the post-command env hints
   export HOMEBREW_NO_AUTO_UPDATE=1
   export HOMEBREW_NO_ENV_HINTS=1
+  export HOMEBREW_NO_ASK=1
+  # brew passes this to sudo, so a cask that needs a password fails at once
+  # rather than waiting for one
+  export SUDO_ASKPASS=/usr/bin/false
+}
+
+# Fetch the latest formula and cask definitions.
+update_brew() {
+  run brew update || die "brew update failed"
+  success "homebrew definitions updated"
+}
+
+# Install any missing declared formulae, upgrade every formula, and report
+# version changes for neovim, lazygit, and starship.
+upgrade_formulae() {
+  local nvim_before lazygit_before starship_before tool before after
 
   nvim_before=$(nvim_version)
   lazygit_before=$(lazygit_version)
   starship_before=$(starship_version)
 
-  if ! output=$(brew update 2>&1); then
-    die "brew update failed" "$output"
-  fi
-
   # installs any formula added to the list since this machine was set up
-  if ! output=$(brew install "${BREW_PACKAGES[@]}" 2>&1); then
-    die "formula install failed" "$output"
-  fi
-  success "declared formulae present"
-
-  if ! output=$(brew upgrade 2>&1); then
-    die "homebrew update failed" "$output"
-  fi
-  if [[ -z "$output" ]]; then
+  run brew install "${BREW_PACKAGES[@]}" || die "formula install failed"
+  run brew upgrade --formula || die "homebrew upgrade failed"
+  if [[ -z "$OUTPUT" ]]; then
     success "homebrew packages up to date"
   else
     success "homebrew packages upgraded"
@@ -228,35 +198,55 @@ update_brew() {
       starship) before="$starship_before"; after=$(starship_version) ;;
     esac
     if [[ "$before" != "$after" ]]; then
-      info "$tool v$before → v$after"
+      changed "$tool v$before → v$after"
     else
       success "$tool v$after"
     fi
   done
 }
 
-# Install the JetBrains Mono Nerd Font cask if it is missing.
-install_mac_font() {
-  local output
-
-  brew list --cask font-jetbrains-mono-nerd-font &>/dev/null && return 0
-  if ! output=$(brew install --cask font-jetbrains-mono-nerd-font 2>&1); then
-    warn "jetbrains mono nerd font install failed" "$output"
-    return 0
+# Install the JetBrains Mono Nerd Font cask if it is missing, and upgrade every
+# cask. Apart from the formulae, since a cask that fails, because it needs a
+# password, say, should not stop the run.
+upgrade_casks() {
+  if ! brew list --cask font-jetbrains-mono-nerd-font &>/dev/null; then
+    if run brew install --cask font-jetbrains-mono-nerd-font; then
+      changed "jetbrains mono nerd font installed"
+    else
+      warn "jetbrains mono nerd font install failed"
+    fi
   fi
-  success "jetbrains mono nerd font installed"
+  if run brew upgrade --cask; then
+    success "homebrew casks up to date"
+  else
+    warn "cask upgrade failed"
+  fi
 }
 
 # --- system packages: linux ---
+
+# Ask for the sudo password once, before the display starts, if one is needed.
+# run_step keeps the credentials fresh from then on.
+unlock_sudo() {
+  if sudo -n true 2>/dev/null || [[ ! -t 0 ]]; then
+    return 0
+  fi
+  echo "sudo is needed for the system packages."
+  sudo -v || abort "sudo is needed to update this machine"
+  SUDO_PASSWORD_GIVEN=true
+  SUDO_REFRESHED=$SECONDS
+}
 
 # Settings shared by every apt and privileged step on the Linux routes.
 init_linux() {
   SUDO=""
   if [[ "$PLATFORM" == "vps" || "$PLATFORM" == "workstation" ]]; then
-    SUDO="sudo"
+    # -n: a step cannot answer a password prompt, so it fails instead
+    SUDO="sudo -n"
+    unlock_sudo
   fi
 
-  detect_arch || die "unsupported architecture"
+  detect_arch || abort "unsupported architecture"
 
   # A Proxmox VE host needs full-upgrade: plain upgrade holds back packages
   # that pull in new dependencies (a new kernel series, pve-manager), leaving
@@ -406,7 +396,7 @@ ensure_docker_group() {
     warn "could not add $user to the docker group"
     return 0
   fi
-  info "added $user to the docker group; log in again to use docker without sudo"
+  note "added $user to the docker group; log in again to use docker without sudo"
 }
 
 # Add weechat.org's apt repo before the one `apt-get update`, so weechat
@@ -427,16 +417,16 @@ ensure_weechat_repo() {
 
   read -r distro codename <<< "$(distro_release)"
   if [[ -z "$codename" ]]; then
-    info "no weechat.org repo for this distribution, using its own weechat"
+    note "no weechat.org repo for this distribution, using its own weechat"
     return 1
   fi
   arch=$(dpkg --print-architecture)
 
   # curl exits 22 on an HTTP error: weechat.org has no such release. Anything
   # else is a network failure, which is worth a warning.
-  release=$(fetch -fsSL "$base/$distro/dists/$codename/Release" 2>/dev/null) || rc=$?
+  release=$(fetch -fsSL "$base/$distro/dists/$codename/Release") || rc=$?
   if [[ $rc -eq 22 ]] || { [[ $rc -eq 0 ]] && ! grep -q " main/binary-$arch/Packages$" <<< "$release"; }; then
-    info "weechat.org has no $codename $arch build, using the distribution's weechat"
+    note "weechat.org has no $codename $arch build, using the distribution's weechat"
     return 1
   fi
   if [[ $rc -ne 0 ]]; then
@@ -463,14 +453,15 @@ ensure_weechat_repo() {
     warn "could not add the weechat.org apt repo, using the distribution's weechat"
     return 1
   fi
-  info "added the weechat.org apt repo"
+  changed "added the weechat.org apt repo"
 }
 
-# Upgrade system packages and install the declared set, adding glow and Docker
-# when their repos are available, and weechat from its own repo when it has
-# one for this release.
-update_apt() {
-  local output packages nr_conf nr_want docker=false
+# Add the third-party apt repos and work out the packages this machine should
+# have: the declared set, glow and Docker when their repos are available, and
+# weechat from its own repo when it has one for this release. The list goes to
+# a file for upgrade_apt, since a step cannot set variables for a later one.
+prepare_apt() {
+  local packages nr_conf nr_want
 
   packages=("${APT_PACKAGES[@]}")
   if ! $PVE_HOST; then
@@ -484,13 +475,14 @@ update_apt() {
   fi
   if docker_wanted && ensure_docker_repo; then
     packages+=("${DOCKER_APT_PACKAGES[@]}")
-    docker=true
   fi
+  printf '%s\n' "${packages[@]}" > "$RUN_DIR/packages"
 
   # needrestart runs after every apt transaction and prints its scan progress,
   # which would clutter the output shown on a failure. Keep it quiet. Restart
-  # mode is left alone: Ubuntu's apt hook already restarts services automatically,
-  # and setting $nrconf{restart} would switch that Ubuntu mode off.
+  # mode is left alone: Ubuntu's apt hook already restarts services
+  # automatically, and setting $nrconf{restart} would switch that Ubuntu mode
+  # off.
   if [[ -d /etc/needrestart ]]; then
     nr_conf="/etc/needrestart/conf.d/dotfiles.conf"
     nr_want=$'# managed by dotfiles update.sh\n$nrconf{verbosity} = 0;'
@@ -500,31 +492,38 @@ update_apt() {
     fi
   fi
 
-  if ! output=$(apt_update && apt_get "$APT_UPGRADE" -y); then
-    die "system package update failed" "$output"
-  fi
-  if grep -q "^0 upgraded" <<< "$output"; then
+  run apt_update || die "package list update failed"
+  success "package lists updated"
+}
+
+# Upgrade system packages and install the ones prepare_apt listed.
+upgrade_apt() {
+  local name packages=()
+
+  run apt_get "$APT_UPGRADE" -y || die "system package upgrade failed"
+  if grep -q "^0 upgraded" <<< "$OUTPUT"; then
     success "system packages up to date"
   else
     success "system packages upgraded"
   fi
   # "Setting up" only appears for a package installed by this run; a bare
   # name match also hits the autoremove list of old kernels
-  if grep -q "^Setting up \(linux-image\|pve-kernel\|proxmox-kernel\)" <<< "$output"; then
-    REBOOT_NEEDED=true
+  if grep -q "^Setting up \(linux-image\|pve-kernel\|proxmox-kernel\)" <<< "$OUTPUT"; then
+    need_reboot
   fi
 
   # installs any package added to the list since this machine was set up
-  if ! output=$(apt_get install -y "${packages[@]}"); then
-    die "package install failed" "$output"
-  fi
-  if grep -q "0 newly installed" <<< "$output"; then
+  while IFS= read -r name; do
+    packages+=("$name")
+  done < "$RUN_DIR/packages"
+  run apt_get install -y "${packages[@]}" || die "package install failed"
+  if grep -q "0 newly installed" <<< "$OUTPUT"; then
     success "declared packages present"
   else
-    info "installed missing packages"
+    changed "installed missing packages"
   fi
 
-  if $docker; then
+  if grep -qx "docker-ce" "$RUN_DIR/packages"; then
     ensure_docker_group
   fi
 }
@@ -534,7 +533,7 @@ update_apt() {
 # dotup run leaves nothing pending. Snap is unavailable in some containers
 # (notably LXC), so a failure must not abort the update.
 update_newsboat_snap() {
-  local output before after
+  local before after
 
   if $PVE_HOST; then
     return 0
@@ -551,7 +550,7 @@ update_newsboat_snap() {
   if ! $SUDO test -e /run/snapd.socket; then
     $SUDO systemctl enable --now snapd.socket > /dev/null 2>&1 || true
     if ! $SUDO test -e /run/snapd.socket; then
-      info "snapd is not running here, skipping newsboat"
+      note "snapd is not running here, skipping newsboat"
       return 0
     fi
   fi
@@ -559,27 +558,27 @@ update_newsboat_snap() {
   if [[ -z "$(snap_version newsboat)" ]]; then
     # a new snapd seeds itself first; wait for that rather than racing it
     $SUDO timeout 300 snap wait system seed.loaded > /dev/null 2>&1 || true
-    if output=$($SUDO snap install newsboat 2>&1); then
-      success "newsboat installed"
-    elif grep -q "does not fully support snapd" <<< "$output"; then
+    if run $SUDO snap install newsboat; then
+      changed "newsboat installed"
+    elif grep -q "does not fully support snapd" <<< "$OUTPUT"; then
       # A property of the container rather than a fault in this run: an
       # unprivileged LXC cannot attach loop devices for squashfs. Report it
       # as a skip so it does not read as a broken update on every run.
-      info "snapd unsupported here, skipping newsboat"
+      note "snapd unsupported here, skipping newsboat"
     else
-      warn "newsboat install failed" "$output"
+      warn "newsboat install failed"
     fi
     return 0
   fi
 
   before=$(snap_version newsboat)
-  if ! output=$($SUDO snap refresh newsboat 2>&1); then
-    warn "newsboat refresh failed" "$output"
+  if ! run $SUDO snap refresh newsboat; then
+    warn "newsboat refresh failed"
     return 0
   fi
   after=$(snap_version newsboat)
   if [[ "$before" != "$after" ]]; then
-    info "newsboat $before → $after"
+    changed "newsboat $before → $after"
   else
     success "newsboat $after"
   fi
@@ -619,7 +618,7 @@ install_nvim_release() {
 update_nvim() {
   local latest current dl
 
-  if ! latest=$(latest_tag neovim/neovim 2>/dev/null); then
+  if ! latest=$(latest_tag neovim/neovim); then
     warn "neovim: could not resolve the latest release"
     return 0
   fi
@@ -629,12 +628,13 @@ update_nvim() {
     return 0
   fi
 
-  info "neovim v$current → v$latest"
   dl=$(mktemp -d)
   if ! { fetch -fsSLo "$dl/nvim.tar.gz" "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}.tar.gz" &&
     tar xzf "$dl/nvim.tar.gz" -C "$dl" &&
     install_nvim_release "$dl/nvim-linux-${NVIM_ARCH}"; }; then
     warn "neovim install failed"
+  else
+    changed "neovim v$current → v$latest"
   fi
   rm -rf "$dl"
 }
@@ -643,7 +643,7 @@ update_nvim() {
 update_lazygit() {
   local latest current dl
 
-  if ! latest=$(latest_tag jesseduffield/lazygit 2>/dev/null); then
+  if ! latest=$(latest_tag jesseduffield/lazygit); then
     warn "lazygit: could not resolve the latest release"
     return 0
   fi
@@ -653,12 +653,13 @@ update_lazygit() {
     return 0
   fi
 
-  info "lazygit v$current → v$latest"
   dl=$(mktemp -d)
   if ! { fetch -fsSLo "$dl/lazygit.tar.gz" "https://github.com/jesseduffield/lazygit/releases/latest/download/lazygit_${latest}_Linux_${LG_ARCH}.tar.gz" &&
     tar xf "$dl/lazygit.tar.gz" -C "$dl" lazygit &&
     $SUDO install "$dl/lazygit" /usr/local/bin; }; then
     warn "lazygit install failed"
+  else
+    changed "lazygit v$current → v$latest"
   fi
   rm -rf "$dl"
 }
@@ -667,7 +668,7 @@ update_lazygit() {
 update_starship() {
   local latest current
 
-  if ! latest=$(latest_tag starship/starship 2>/dev/null); then
+  if ! latest=$(latest_tag starship/starship); then
     warn "starship: could not resolve the latest release"
     return 0
   fi
@@ -677,9 +678,10 @@ update_starship() {
     return 0
   fi
 
-  info "starship v$current → v$latest"
   if ! fetch -fsSL https://starship.rs/install.sh | $SUDO sh -s -- -y > /dev/null; then
     warn "starship install failed"
+  else
+    changed "starship v$current → v$latest"
   fi
 }
 
@@ -689,14 +691,11 @@ update_starship() {
 install_linux_font() {
   local staged fonts="$HOME/.local/share/fonts"
 
-  if [[ "$PLATFORM" != "workstation" ]]; then
-    return 0
-  fi
   if ls "$fonts"/JetBrainsMonoNerd* &>/dev/null; then
+    success "jetbrains mono nerd font"
     return 0
   fi
 
-  info "installing jetbrains mono nerd font..."
   mkdir -p "$fonts"
   staged=$(mktemp -d "$HOME/.local/share/.jetbrains-mono.XXXXXX")
   if ! fetch -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz" | \
@@ -709,16 +708,23 @@ install_linux_font() {
   if command -v fc-cache &>/dev/null; then
     fc-cache -f > /dev/null 2>&1 || true
   fi
-  success "jetbrains mono nerd font installed"
+  changed "jetbrains mono nerd font installed"
 }
 
 # --- release tools: all platforms ---
+
+# Download an installer script and run it with a shell and arguments.
+run_installer() {
+  local shell="$1" url="$2"
+  shift 2
+  fetch --proto '=https' --tlsv1.2 -fsSL "$url" | "$shell" -s -- "$@"
+}
 
 # Install OpenCode 2.x, replacing a 1.x install, or upgrade it when a newer
 # release exists. 2.x is its own channel: GitHub releases, the `opencode`
 # formula, and `opencode upgrade` from 1.x all stay on 1.x.
 update_opencode() {
-  local before after latest output
+  local before after latest
 
   before=$(opencode_version)
 
@@ -730,19 +736,19 @@ update_opencode() {
     fi
     # the 1.x formula installs the same binary, so brew refuses both at once
     if brew list --formula opencode &>/dev/null; then
-      if ! output=$(brew uninstall opencode 2>&1); then
-        warn "opencode 1.x removal failed" "$output"
+      if ! run brew uninstall opencode; then
+        warn "opencode 1.x removal failed"
         return 0
       fi
     fi
-    if ! output=$(brew install anomalyco/tap/opencode-v2 2>&1); then
-      warn "opencode install failed" "$output"
+    if ! run brew install anomalyco/tap/opencode-v2; then
+      warn "opencode install failed"
       return 0
     fi
   else
     # The v2 installer's own latest-version lookup is unreliable, so it is
     # always given an explicit version from the npm package it downloads.
-    latest=$(fetch -fsSL https://registry.npmjs.org/-/package/@opencode/cli/dist-tags 2>/dev/null \
+    latest=$(fetch -fsSL https://registry.npmjs.org/-/package/@opencode/cli/dist-tags \
       | sed -n 's/.*"latest":"\([^"]*\)".*/\1/p' || true)
     if [[ -z "$latest" ]]; then
       warn "could not resolve the latest opencode version"
@@ -752,18 +758,17 @@ update_opencode() {
       success "opencode v$before"
       return 0
     fi
-    if ! output=$(fetch -fsSL https://opencode.ai/v2/install \
-      | bash -s -- --no-modify-path --version "$latest" 2>&1); then
-      warn "opencode install failed" "$output"
+    if ! run run_installer bash https://opencode.ai/v2/install --no-modify-path --version "$latest"; then
+      warn "opencode install failed"
       return 0
     fi
   fi
 
   after=$(opencode_version)
   if [[ "$before" == "none" ]]; then
-    success "opencode v$after installed"
+    changed "opencode v$after installed"
   else
-    info "opencode v$before → v$after"
+    changed "opencode v$before → v$after"
   fi
 }
 
@@ -772,29 +777,26 @@ update_opencode() {
 # updates itself in the background between runs. `claude update` only pulls
 # that forward, so a dotup run leaves nothing pending.
 update_claude() {
-  local output before after
+  local before after
 
-  if ! claude_wanted; then
-    return 0
-  fi
 
   if ! command -v claude &>/dev/null; then
-    if ! output=$(fetch -fsSL https://claude.ai/install.sh | bash 2>&1) || ! command -v claude &>/dev/null; then
-      warn "claude code install failed" "$output"
+    if ! run run_installer bash https://claude.ai/install.sh || ! command -v claude &>/dev/null; then
+      warn "claude code install failed"
       return 0
     fi
-    success "claude v$(claude_version) installed"
+    changed "claude v$(claude_version) installed"
     return 0
   fi
 
   before=$(claude_version)
-  if ! output=$(claude update 2>&1); then
-    warn "claude code update failed" "$output"
+  if ! run claude update; then
+    warn "claude code update failed"
     return 0
   fi
   after=$(claude_version)
   if [[ "$before" != "$after" ]]; then
-    info "claude v$before → v$after"
+    changed "claude v$before → v$after"
   else
     success "claude v$after"
   fi
@@ -805,161 +807,113 @@ update_claude() {
 # The proxmox route keeps an existing toolchain current but does not install
 # one.
 update_rust() {
-  local output
-
   if ! command -v rustup &>/dev/null; then
     if [[ "$PLATFORM" == "proxmox" ]]; then
       return 0
     fi
-    info "installing rust toolchain (rustup)"
     # --no-modify-path: zshrc already sources ~/.cargo/env
-    if ! output=$(fetch --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path 2>&1); then
-      warn "rustup install failed" "$output"
+    if ! run run_installer sh https://sh.rustup.rs -y --no-modify-path; then
+      warn "rustup install failed"
       return 0
     fi
-    success "rustup installed"
+    changed "rustup installed"
   else
-    # captured, not piped: grep -q exits at its first match, which would kill
-    # rustup partway through with SIGPIPE
-    if ! output=$(rustup update 2>&1); then
-      warn "rust toolchain update failed" "$output"
-    elif grep -q "updated" <<< "$output"; then
-      info "rust toolchains updated"
+    if ! run rustup update; then
+      warn "rust toolchain update failed"
+    elif grep -q "updated" <<< "$OUTPUT"; then
+      changed "rust toolchains updated"
+    else
+      success "rust toolchains up to date"
     fi
   fi
 
   # LazyVim's Rust extra needs the rust-analyzer component; the cargo shim at
   # ~/.cargo/bin/rust-analyzer errors without it
   if ! grep -q "^rust-analyzer" <<< "$(rustup component list --installed 2>/dev/null)"; then
-    if ! output=$(rustup component add rust-analyzer 2>&1); then
-      warn "rust-analyzer install failed" "$output"
+    if ! run rustup component add rust-analyzer; then
+      warn "rust-analyzer install failed"
       return 0
     fi
-    success "rust-analyzer installed"
+    changed "rust-analyzer installed"
   fi
 }
 
 # --- configs ---
 
-# Link the tracked configs into place with install.sh.
+# Link the tracked configs into place with install.sh, passing on its notices
+# of files it moved aside.
 link_configs() {
-  # stderr stays visible for notices such as a directory moved aside
-  if ! "$DOTFILES/install.sh" > /dev/null; then
-    die "config install failed"
-  fi
+  local line
+
+  run "$DOTFILES/install.sh" || die "config install failed"
+  while IFS= read -r line; do
+    note "$line"
+  done < <(grep '^moved existing' <<< "$OUTPUT" || true)
   success "configs symlinked"
 }
 
 # The extension is optional, so a failure is reported and the update carries
 # on with the public configuration.
 sync_private() {
-  local output
-
-  if ! output=$("$DOTFILES/sync-private.sh" 2>&1); then
-    warn "private dotfiles sync failed, continuing without it" "$output"
-  elif [[ "$output" == *"skipped"* ]]; then
-    info "$output"
-  elif [[ "$output" == *"updated" || "$output" == *"cloned" ]]; then
-    info "$output"
-  else
-    success "$output"
-  fi
+  run_script "private dotfiles sync failed, continuing without it" "$DOTFILES/sync-private.sh"
 }
 
 # Place the newsboat config. Runs after the private sync, so a private urls file
 # reflects this run's pull, and after the snap install, so the snap's config
 # location exists.
 install_newsboat_config() {
-  local output
-
-  if ! output=$("$DOTFILES/newsboat/install-config.sh" 2>&1); then
-    warn "newsboat config install failed" "$output"
-    return 0
-  fi
-  success "$output"
+  run_script "newsboat config install failed" "$DOTFILES/newsboat/install-config.sh"
 }
 
 # Merge the tracked OpenCode terminal client settings into its cli.json.
 install_opencode_config() {
-  local output
-
-  if ! output=$("$DOTFILES/opencode/install-config.sh" 2>&1); then
-    warn "opencode config install failed" "$output"
-  elif [[ "$output" == *"updated"* ]]; then
-    info "$output"
-  else
-    success "$output"
-  fi
+  run_script "opencode config install failed" "$DOTFILES/opencode/install-config.sh"
 }
 
-# Place the Claude Code config on the routes that get Claude. Runs after the
-# private sync, so a private settings overlay reflects this run's pull.
+# Place the Claude Code config. Runs after the private sync, so a private
+# settings overlay reflects this run's pull.
 install_claude_config() {
-  local output
-
-  if ! claude_wanted; then
-    return 0
-  fi
-  if ! output=$("$DOTFILES/claude/install-config.sh" 2>&1); then
-    warn "claude config install failed" "$output"
-  elif [[ "$output" == *"updated"* ]]; then
-    info "$output"
-  else
-    success "$output"
-  fi
+  run_script "claude config install failed" "$DOTFILES/claude/install-config.sh"
 }
 
 # Apply the tracked WeeChat settings wherever WeeChat is installed (every
 # route but a Proxmox VE host). Runs after the private sync, so a private
 # overlay reflects this run's pull.
 install_weechat_config() {
-  local output
-
   if ! command -v weechat-headless &>/dev/null; then
     return 0
   fi
-  if ! output=$("$DOTFILES/weechat/install-config.sh" 2>&1); then
-    warn "weechat config install failed" "$output"
-    return 0
-  fi
-  success "$output"
+  run_script "weechat config install failed" "$DOTFILES/weechat/install-config.sh"
 }
 
 # Fetch the external skills for OpenCode, and for Claude Code on the routes
 # that get it.
 update_skills() {
-  local output
   local skills_dirs=("$HOME/.local/share/opencode/skills")
 
   if claude_wanted; then
     skills_dirs+=("$HOME/.claude/skills")
   fi
-  if ! output=$("$DOTFILES/opencode/update-skills.sh" "${skills_dirs[@]}" 2>&1); then
-    warn "skill update failed" "$output"
-  elif [[ "$output" == *"updated" ]]; then
-    info "$output"
-  else
-    success "$output"
-  fi
+  run_script "skill update failed" "$DOTFILES/opencode/update-skills.sh" "${skills_dirs[@]}"
 }
 
 # --- plugins ---
 
 # Clone any missing declared zsh plugin, then pull every plugin checkout.
 update_zsh_plugins() {
-  local url dir name output before updated=false
+  local url dir name before updated=false
 
   mkdir -p "$HOME/.zsh"
 
   for url in "${ZSH_PLUGINS[@]}"; do
     dir="$HOME/.zsh/$(basename "$url" .git)"
     if [[ ! -d "$dir" ]]; then
-      if ! output=$(git clone --quiet "$url" "$dir" 2>&1); then
-        warn "$(basename "$dir") install failed" "$output"
+      if ! run git clone --quiet "$url" "$dir"; then
+        warn "$(basename "$dir") install failed"
         continue
       fi
       updated=true
-      info "$(basename "$dir") installed"
+      changed "$(basename "$dir") installed"
     fi
   done
 
@@ -969,11 +923,11 @@ update_zsh_plugins() {
     [[ -d "$dir/.git" ]] || continue
     name=$(basename "$dir")
     before=$(git -C "$dir" rev-parse HEAD)
-    if ! output=$(git -C "$dir" pull 2>&1); then
-      warn "$name update failed" "$output"
+    if ! run git -C "$dir" pull; then
+      warn "$name update failed"
     elif [[ "$(git -C "$dir" rev-parse HEAD)" != "$before" ]]; then
       updated=true
-      info "$name updated"
+      changed "$name updated"
     fi
   done
 
@@ -985,10 +939,8 @@ update_zsh_plugins() {
 # Sync LazyVim plugins. Runs after install.sh sets up the LazyVim config and
 # after neovim is upgraded, so plugins sync against the binary they run on.
 sync_lazyvim() {
-  local output
-
-  if ! output=$(nvim --headless "+luafile $DOTFILES/nvim/sync-plugins.lua" +qa 2>&1 < /dev/null); then
-    warn "lazyvim plugin sync failed" "$output"
+  if ! run nvim --headless "+luafile $DOTFILES/nvim/sync-plugins.lua" +qa; then
+    warn "lazyvim plugin sync failed"
     return 0
   fi
   success "lazyvim plugins synced"
@@ -998,89 +950,106 @@ sync_lazyvim() {
 # just synced; a mismatch breaks highlighting. Checked on every run, so an
 # interrupted or failed build is repaired by the next one.
 update_treesitter_parsers() {
-  local output
-
-  if ! output=$(nvim --headless "+luafile $DOTFILES/nvim/update-parsers.lua" +qa 2>&1 < /dev/null); then
-    warn "treesitter parser update failed" "$output"
+  if ! run nvim --headless "+luafile $DOTFILES/nvim/update-parsers.lua" +qa; then
+    warn "treesitter parser update failed"
     return 0
   fi
   success "treesitter parsers up to date"
 }
 
-# --- summary ---
-
-# Report a pending reboot and any warnings; exit 2 when there were warnings.
-finish() {
-  local w
-
-  # Debian and Ubuntu flag a pending reboot here for kernel and core library
-  # updates; Proxmox VE does not, so the kernel check in update_apt covers it.
-  if [[ "$PLATFORM" != "mac" && -f /var/run/reboot-required ]]; then
-    REBOOT_NEEDED=true
-  fi
-
-  echo ""
-  if $REBOOT_NEEDED; then
-    info "reboot recommended"
-  fi
-  if [[ ${#WARNINGS[@]} -gt 0 ]]; then
-    error "update finished with ${#WARNINGS[@]} warning(s):"
-    for w in "${WARNINGS[@]}"; do
-      echo "    $w"
-    done
-    exit 2
-  fi
-  success "update complete"
-}
-
 # --- main ---
 
-# --skip-pull comes from setup.sh straight after cloning, or from
-# pull_dotfiles re-running this script, which has already reported the pull
-if ! $SKIP_PULL; then
-  echo ""
-  pull_dotfiles
+trap interrupted INT TERM
+
+# git and ssh fail rather than ask for a password, a passphrase, or an unknown
+# host key. A configured core.sshCommand is kept, since GIT_SSH_COMMAND would
+# replace it.
+export GIT_TERMINAL_PROMPT=0
+GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand || echo ssh)} -o BatchMode=yes"
+export GIT_SSH_COMMAND
+
+# The pull runs on its own, before the rest is read, so that this run uses the
+# new version of everything. --skip-pull comes from setup.sh straight after
+# cloning.
+if $SKIP_PULL; then
+  ui_init
+elif [[ -z "${DOTUP_REVISION:-}" ]]; then
+  revision=$(git -C "$DOTFILES" rev-parse HEAD)
+  ui_init
+  plan "dotfiles" 120 pull_dotfiles
+  run_plan
+  # Start over in the new version when it changed. The platform choice is
+  # already saved, so -p is not passed on to ask again.
+  if [[ "$(git -C "$DOTFILES" rev-parse HEAD)" != "$revision" ]]; then
+    clear_window
+    ui_cleanup
+    DOTUP_REVISION="$revision" exec "$DOTFILES/update.sh"
+  fi
+else
+  # started over: carry on with the log, and list what the pull did
+  ui_init resume
+  count=$(git -C "$DOTFILES" diff --name-only "$DOTUP_REVISION" HEAD | wc -l | tr -d ' ')
+  unset DOTUP_REVISION
+  CHANGES+=("dotfiles updated ($count files changed)")
 fi
 
-# shared package lists + helpers, read after the pull so newly-added packages
-# are picked up on this run
-if [[ ! -f "$DOTFILES/lib/common.sh" ]]; then
-  die "lib/common.sh missing — is the dotfiles clone complete?"
-fi
+# shared package lists and helpers
 source "$DOTFILES/lib/common.sh"
 
+# Queue every step with its time limit in seconds. The limits only catch a
+# stuck step, so they are far above what a slow connection needs. upgrade_apt
+# has none: stopping dpkg partway leaves packages half installed.
+
 # system packages, then the tools released outside them
-case "$PLATFORM" in
-  mac)
-    update_brew
-    install_mac_font
-    ;;
-  vps|proxmox|workstation)
-    init_linux
-    update_apt
-    update_newsboat_snap
-    update_nvim
-    update_lazygit
-    update_starship
-    install_linux_font
-    ;;
-esac
-update_opencode
-update_claude
-update_rust
+if [[ "$PLATFORM" == "mac" ]]; then
+  init_brew
+  plan "homebrew definitions" 600 update_brew
+  plan "homebrew packages" 3600 upgrade_formulae
+  plan "homebrew casks" 3600 upgrade_casks
+else
+  init_linux
+  plan "package lists" 1200 prepare_apt
+  plan "system packages" 0 upgrade_apt
+  plan "newsboat" 900 update_newsboat_snap
+  plan "neovim" 900 update_nvim
+  plan "lazygit" 600 update_lazygit
+  plan "starship" 600 update_starship
+  if [[ "$PLATFORM" == "workstation" ]]; then
+    plan "nerd font" 900 install_linux_font
+  fi
+fi
+plan "opencode" 900 update_opencode
+if claude_wanted; then
+  plan "claude code" 900 update_claude
+fi
+plan "rust" 1800 update_rust
 
 # configs
-link_configs
-sync_private
-install_newsboat_config
-install_opencode_config
-install_claude_config
-install_weechat_config
-update_skills
+plan "config links" 300 link_configs
+plan "private extension" 300 sync_private
+plan "newsboat config" 60 install_newsboat_config
+plan "opencode config" 60 install_opencode_config
+if claude_wanted; then
+  plan "claude config" 60 install_claude_config
+fi
+plan "weechat config" 120 install_weechat_config
+plan "agent skills" 180 update_skills
 
 # plugins
-update_zsh_plugins
-sync_lazyvim
-update_treesitter_parsers
+plan "zsh plugins" 300 update_zsh_plugins
+plan "lazyvim plugins" 900 sync_lazyvim
+plan "treesitter parsers" 1500 update_treesitter_parsers
 
-finish
+run_plan
+
+# Debian and Ubuntu flag a pending reboot here for kernel and core library
+# updates; Proxmox VE does not, so the kernel check in upgrade_apt covers it.
+if [[ "$PLATFORM" != "mac" && -f /var/run/reboot-required ]]; then
+  REBOOT_NEEDED=true
+fi
+print_summary
+if $ABORTED; then
+  exit 1
+elif [[ ${#PROBLEMS[@]} -gt 0 ]]; then
+  exit 2
+fi

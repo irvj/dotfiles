@@ -2,6 +2,14 @@
 # Runs a command with system paths redirected into $FAKE_ROOT. Refuses any
 # absolute path outside it and the test's own directory, so no test can change
 # the machine it runs on.
+# -n and -v concern the password, which the stub never needs
+if [[ "$1" == "-n" ]]; then
+  shift
+fi
+if [[ "$1" == "-v" ]]; then
+  exit 0
+fi
+
 echo "sudo $*" >> "$CALLS"
 if [[ -f "$OVERRIDES/sudo" ]]; then
   source "$OVERRIDES/sudo"
