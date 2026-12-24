@@ -78,6 +78,18 @@ test_starts_over_in_the_pulled_version() {
   [[ ! -L "$HOME/.dotfiles/.update.lock" ]] || fail "lock left behind"
 }
 
+test_step_count_includes_the_pull_after_starting_over() {
+  local restarted
+  setup_home mac
+  push_upstream README.md "changed"
+  dotup
+  assert_output "dotfiles updated"
+  restarted=$(grep -oE '[0-9]+ steps finished' <<< "$OUTPUT")
+  dotup
+  assert_output "dotfiles up to date"
+  assert_output "$restarted"
+}
+
 test_live_window_lists_the_pull_after_starting_over() {
   local window
   command -v python3 > /dev/null || skip "python3 not installed"

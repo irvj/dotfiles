@@ -113,10 +113,13 @@ report_packages() {
   fi
 }
 
-# List a change made before this process started, without printing it again.
+# Count a step that ran before this process started, and list the change it
+# made without printing it again. usage: carry_over LABEL CHANGE
 carry_over() {
-  CHANGES+=("$1")
-  HISTORY+=("changed"$'\t'"$1")
+  plan "$1" 0 :
+  CURRENT=$((CURRENT + 1))
+  CHANGES+=("$2")
+  HISTORY+=("changed"$'\t'"$2")
 }
 
 # Run a command, logging it and its output. The output is also left in OUTPUT.
