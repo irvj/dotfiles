@@ -1,0 +1,16 @@
+# newsboat feed list.
+#
+# One feed per line. Everything after the URL is optional:
+#
+#   https://example.com/feed.xml
+#   https://example.com/feed.xml "~Display Name"
+#   https://example.com/feed.xml "~Display Name" tag1 tag2
+#
+# A leading "!" hides a feed from the feed list but still fetches it, and
+# tags become filters in newsboat (press "t").
+#
+# This file is public: never add a feed whose URL embeds a login or a token.
+
+https://simonwillison.net/atom/everything/
+https://www.prideofdetroit.com/rss/index.xml "~Pride of Detroit" nfl
+https://feeds.macrumors.com/MacRumors-All "~MacRumors" apple

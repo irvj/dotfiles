@@ -40,8 +40,7 @@ setup_home() {
   export HOME="$TEST_DIR/home" CALLS="$TEST_DIR/calls"
   export OVERRIDES="$TEST_DIR/overrides" FAKE_ROOT="$TEST_DIR/root"
   export TMPDIR="$TEST_DIR/tmp"
-  export DOTFILES_PRIVATE_REPO="$TEST_DIR/no-private-repo"
-  unset DOTFILES DOTFILES_PRIVATE_DIR WEECHAT_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+  unset DOTFILES WEECHAT_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 
   mkdir -p "$HOME/.local/bin" "$OVERRIDES" "$TMPDIR" "$FAKE_ROOT/opt" \
     "$FAKE_ROOT/usr/local/bin" "$FAKE_ROOT/etc/apt/sources.list.d" "$FAKE_ROOT/run"

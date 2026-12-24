@@ -2,7 +2,6 @@
 set -eo pipefail
 
 DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
-PRIVATE_DIR="${DOTFILES_PRIVATE_DIR:-$HOME/.local/share/opencode/private}"
 CLAUDE_DIR="$HOME/.claude"
 source "$DOTFILES/lib/json.sh"
 
@@ -59,12 +58,7 @@ done
 
 # --- settings.json ---
 
-# the tracked keys, then anything the optional private layer provides
-sources=("$DOTFILES/claude/settings.json")
-if [[ -f "$PRIVATE_DIR/claude/settings.json" ]]; then
-  sources+=("$PRIVATE_DIR/claude/settings.json")
-fi
-merge_json "$CLAUDE_DIR/settings.json" "${sources[@]}"
+merge_json "$CLAUDE_DIR/settings.json" "$DOTFILES/claude/settings.json"
 if $MERGED; then
   CHANGED+=("settings.json")
 fi

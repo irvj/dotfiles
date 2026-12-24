@@ -14,11 +14,9 @@ Liminal Salt visual theme and the current symlink-based installation model.
 - `update.sh` (`dotup`) converges a machine on its platform's declared state:
   it pulls this repository, upgrades and installs packages, installs or
   updates tools, reinstalls links, and updates plugins. Install logic lives
-  here and in the `lib/` files it sources rather than in `setup.sh`, so every step must also work on a machine
-  that has none of it yet. Essential steps abort (exit 1); optional ones warn
+  here and in the `lib/` files it sources rather than in `setup.sh`, so every
+  step must also work on a machine that has none of it yet. Essential steps abort (exit 1); optional ones warn
   and continue (exit 2). No step may wait for input.
-- `sync-private.sh` syncs the optional private extension and materializes
-  whatever it provides into the locations those applications read.
 - `lib/ui.sh` runs the steps `update.sh` queues with `plan`, each in the
   background with no input, a time limit, and its output logged, and draws the
   progress and summary. Steps report through `success`, `changed`, `note`,
@@ -28,8 +26,9 @@ Liminal Salt visual theme and the current symlink-based installation model.
   settings into JSON files their applications also write to.
 - `lib/common.sh` is the single source of truth for apt, Homebrew, and zsh
   plugin lists, plus Linux release-architecture detection.
-- `newsboat/` contains the tracked Liminal Salt newsboat configuration and the
-  script that places it, with any private overlay, where newsboat reads it.
+- `newsboat/` contains the tracked Liminal Salt newsboat configuration, the
+  feed list, and the script that places them where newsboat reads them. Never
+  add a feed whose URL embeds a login or token.
 - `weechat/` contains the tracked WeeChat settings (the Liminal Salt colors)
   as `/set` commands and the script that applies them through a headless
   WeeChat. It never holds IRC servers or credentials.
@@ -61,24 +60,9 @@ Liminal Salt visual theme and the current symlink-based installation model.
 - Use quoted paths and safe shell practices. Do not use destructive commands
   that could remove unrelated user configuration.
 - Treat tracked files as public. Never add secrets, credentials, private
-  prompts, private paths, or private repository contents.
+  prompts, or private paths.
 - Use your file-editing tool for manual edits. Do not commit, push, or change
   git configuration unless explicitly requested.
-
-## Optional Private Extension
-
-The installation may discover an adjacent private dotfiles extension. It is
-strictly optional and is not part of this repository's source of truth.
-
-- Never inspect, reproduce, summarize, or expose its contents in this repo.
-- Refer to it only as an optional private extension or generic future
-  integration; do not document implementation details specific to it.
-- If it is missing, inaccessible, unauthorized, empty, or otherwise
-  unavailable, setup and update must continue successfully and leave the
-  public configuration usable.
-- Do not make public behavior depend on private files being present.
-- Any private synchronization must be isolated, non-destructive, and safe to
-  skip on failure.
 
 ## Development Workflow
 

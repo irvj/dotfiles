@@ -1,6 +1,5 @@
 #!/bin/bash
-# Steps that put the tracked and private configuration in place. Sourced by
-# update.sh.
+# Steps that put the tracked configuration in place. Sourced by update.sh.
 
 # Link the tracked configs into place with install.sh, passing on its notices
 # of files it moved aside.
@@ -14,14 +13,7 @@ link_configs() {
   success "configs symlinked"
 }
 
-# The extension is optional, so a failure is reported and the update carries
-# on with the public configuration.
-sync_private() {
-  run_script "private dotfiles sync failed, continuing without it" "$DOTFILES/sync-private.sh"
-}
-
-# Place the newsboat config. Runs after the private sync, so a private urls file
-# reflects this run's pull, and after the snap install, so the snap's config
+# Place the newsboat config. Runs after the snap install, so the snap's config
 # location exists.
 install_newsboat_config() {
   run_script "newsboat config install failed" "$DOTFILES/newsboat/install-config.sh"
@@ -32,15 +24,13 @@ install_opencode_config() {
   run_script "opencode config install failed" "$DOTFILES/opencode/install-config.sh"
 }
 
-# Place the Claude Code config. Runs after the private sync, so a private
-# settings overlay reflects this run's pull.
+# Place the Claude Code config.
 install_claude_config() {
   run_script "claude config install failed" "$DOTFILES/claude/install-config.sh"
 }
 
 # Apply the tracked WeeChat settings wherever WeeChat is installed (every
-# route but a Proxmox VE host). Runs after the private sync, so a private
-# overlay reflects this run's pull.
+# route but a Proxmox VE host).
 install_weechat_config() {
   if ! command -v weechat-headless &>/dev/null; then
     return 0

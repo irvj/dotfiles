@@ -192,7 +192,6 @@ plan "rust" 1800 update_rust
 
 # configs
 plan "config links" 300 link_configs
-plan "private extension" 300 sync_private
 plan "newsboat config" 60 install_newsboat_config
 plan "opencode config" 60 install_opencode_config
 if claude_wanted; then

@@ -2,7 +2,6 @@
 set -eo pipefail
 
 DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
-PRIVATE_DIR="${DOTFILES_PRIVATE_DIR:-$HOME/.local/share/opencode/private}"
 
 # Applies the tracked WeeChat settings. WeeChat owns its .conf files: it
 # rewrites them whole on /save and on exit, which would replace a link or
@@ -49,13 +48,6 @@ if [[ "$(locale charmap 2>/dev/null)" != "UTF-8" ]]; then
   export LC_ALL="$utf8"
 fi
 
-# Tracked settings first, then anything the optional private layer provides,
-# so a private line can override a tracked one.
-files=("$DOTFILES/weechat/settings.txt")
-if [[ -f "$PRIVATE_DIR/weechat/settings.txt" ]]; then
-  files+=("$PRIVATE_DIR/weechat/settings.txt")
-fi
-
 # WeeChat evaluates each -r argument, expanding ${...}, then splits it into
 # commands at ";". Both are escaped so every line reaches WeeChat as written:
 # buflist formats keep their ${...} for buflist to evaluate, and values such as
@@ -67,7 +59,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   line="${line//\$\{/\\\$\{}"
   line="${line//;/\\;}"
   args+=(-r "$line")
-done < <(cat "${files[@]}")
+done < "$DOTFILES/weechat/settings.txt"
 
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT

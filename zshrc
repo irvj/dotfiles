@@ -17,12 +17,6 @@ if [[ -z "$TZ" ]]; then
   fi
 fi
 
-# --- private dotfiles ---
-
-if [[ -f "$HOME/.local/share/opencode/private/opencode/env.zsh" ]]; then
-  source "$HOME/.local/share/opencode/private/opencode/env.zsh"
-fi
-
 # --- homebrew (mac only) ---
 
 if [[ -f ~/.dotfiles/.platform ]] && [[ "$(cat ~/.dotfiles/.platform)" == "mac" ]]; then

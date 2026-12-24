@@ -86,8 +86,7 @@ run_script() {
   fi
   line="${OUTPUT##*$'\n'}"
   case "$line" in
-    *skipped*) note "$line" ;;
-    *updated*|*cloned) changed "$line" ;;
+    *updated*) changed "$line" ;;
     *) success "$line" ;;
   esac
 }

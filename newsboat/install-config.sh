@@ -2,7 +2,6 @@
 set -e
 
 DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
-PRIVATE_DIR="${DOTFILES_PRIVATE_DIR:-$HOME/.local/share/opencode/private}"
 
 # Where newsboat reads its configuration. The snap runs confined: its $HOME is
 # ~/snap/newsboat/<revision>, and it cannot read hidden paths in the real home,
@@ -23,29 +22,19 @@ fi
 
 mkdir -p "$DEST"
 
-# Tracked theme and settings first, then anything the optional private layer
-# provides over the top, so a private file can override a tracked default.
-# Only the files these directories provide are touched — never the destination
-# as a whole, because newsboat keeps cache.db and history there too.
-place() {
-  local src="$1"
-  [[ -d "$src" ]] || return 0
-
-  local f
-  for f in "$src"/*; do
-    [[ -f "$f" ]] || continue
-    case "$f" in *.sh) continue ;; esac
-
-    if [[ "$MODE" == "copy" ]]; then
-      cp -f "$f" "$DEST/"
-    else
-      ln -sf "$f" "$DEST/"
-    fi
-  done
-}
-
-place "$DOTFILES/newsboat"
-place "$PRIVATE_DIR/newsboat"
+# Only these files are touched, never the destination as a whole, because
+# newsboat keeps cache.db and history there too. A real file where a link
+# belongs is the user's own, so it is moved aside first.
+for f in config urls; do
+  if [[ "$MODE" == "copy" ]]; then
+    cp -f "$DOTFILES/newsboat/$f" "$DEST/"
+    continue
+  fi
+  if [[ -e "$DEST/$f" && ! -L "$DEST/$f" ]]; then
+    mv "$DEST/$f" "$DEST/$f.backup.$(date +%Y%m%d%H%M%S)"
+  fi
+  ln -sf "$DOTFILES/newsboat/$f" "$DEST/$f"
+done
 
 if [[ "$MODE" == "copy" ]]; then
   echo "newsboat config copied"

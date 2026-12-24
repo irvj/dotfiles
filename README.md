@@ -76,7 +76,7 @@ Regardless of route, setup installs the same environment, except where noted:
   ```
 
   `squashfuse` is already declared alongside `snapd`, so once the host allows it snapd mounts snaps through FUSE instead and `dotup` installs newsboat on the next run.
-- **newsboat configuration** — `newsboat/config` carries the Liminal Salt colors and is placed by `newsboat/install-config.sh`, which also overlays anything an optional private layer provides (a feed list, say). The theme installs whether or not that layer is present. Because the snap runs confined and cannot read hidden paths in the real home, the Linux routes receive copies rather than symlinks, so an edit reaches them on the next `dotup`.
+- **newsboat configuration** — `newsboat/config` carries the Liminal Salt colors and `newsboat/urls` the feed list, which is public, so a feed whose URL embeds a login or token must not go in it. Both are placed by `newsboat/install-config.sh`. Because the snap runs confined and cannot read hidden paths in the real home, the Linux routes receive copies rather than symlinks, so an edit reaches them on the next `dotup`.
 - **WeeChat** — the IRC client, kept on the current upstream release. Homebrew tracks upstream on mac. On Linux the distribution's build trails by several releases (24.04 ships 4.1), so `dotup` adds weechat.org's own apt repo (key in `/etc/apt/keyrings/weechat.asc`, source in `/etc/apt/sources.list.d/weechat.sources`) and apt upgrades WeeChat with everything else. It installs `weechat-curses`, `weechat-plugins`, `weechat-python`, `weechat-perl`, and `weechat-headless`. The repo is added only once weechat.org publishes a build for the release and architecture; until then the distribution's own WeeChat installs under the same package names, and a later `dotup` moves to the weechat.org build when it appears. A Proxmox VE host skips WeeChat.
 - **WeeChat configuration** — `weechat/settings.txt` carries the Liminal Salt colors as WeeChat `/set` commands, using terminal palette slots like newsboat's. WeeChat owns and rewrites its `.conf` files, so they are not linked: `weechat/install-config.sh` runs the commands in a headless WeeChat that saves them itself, so they win on every `dotup` and everything else you set in WeeChat, servers and `/secure` data included, survives. It works with WeeChat open in another terminal; that WeeChat keeps its old settings until you run `/reload` in it, which `dotup` reminds you of. IRC servers are not configured here: add them in WeeChat and keep passwords in `/secure`, never in either dotfiles repository.
 - **[LazyVim](https://www.lazyvim.org)** as the neovim config, with this repo's overrides layered on top
@@ -89,7 +89,6 @@ Regardless of route, setup installs the same environment, except where noted:
 - **Global OpenCode instructions** — `opencode/` is symlinked to `~/.config/opencode` and its `AGENTS.md` applies across repositories
 - **OpenCode theme** — `opencode/cli-settings.json` selects the tracked Liminal Salt theme for the OpenCode TUI and turns on inline image previews for attachments and tool results. OpenCode writes its own preferences to `~/.config/opencode/cli.json`, so `dotup` merges the tracked keys into that file rather than linking it: they win, and anything set in OpenCode survives. Removing a key from the repo leaves it on machines that already have it
 - **Agent skills** — `dotup` fetches Anthropic's current `frontend-design` skill into `~/.local/share/opencode/skills/` for OpenCode and, on the routes that get Claude Code, `~/.claude/skills/`. It replaces only the `frontend-design` folder in each
-- **Optional private extension** — an adjacent private source may be synced when provisioned or updated, but is never required for the public configuration
 - **Neovim system-clipboard yank** (`<leader>y` / `<leader>Y`) — OSC 52 forwarded by tmux over SSH, `xsel` on desktop/WSL
 
 ## Updating
@@ -99,7 +98,7 @@ Run `dotup` from any shell. It brings the machine to the state its route declare
 1. **Dotfiles** — pulls this repo, and re-runs itself if `update.sh` changed
 2. **Packages** — upgrades all system packages (Homebrew or apt) and installs any missing ones declared in [`lib/common.sh`](lib/common.sh), so the declared set is always complete. On Linux this is one `apt-get update`, one upgrade, and one install
 3. **Tools** — installs or updates neovim, lazygit, starship, OpenCode, Claude Code, rust, and the Nerd Font where the route has them (arch-aware: x86_64 or arm64 where applicable). On Linux, newsboat's snap is installed if absent and refreshed; snapd already refreshes snaps on its own schedule, so `dotup` just pulls that forward. On mac, neovim, lazygit, starship, newsboat, and WeeChat ride along with the Homebrew upgrade
-4. **Configs** — re-runs `install.sh` (re-symlinks everything and prunes links to removed files), syncs the optional private extension, places the newsboat, OpenCode, and Claude Code configs, applies the WeeChat settings, and fetches the agent skills
+4. **Configs** — re-runs `install.sh` (re-symlinks everything and prunes links to removed files), places the newsboat, OpenCode, and Claude Code configs, applies the WeeChat settings, and fetches the agent skills
 5. **Plugins** — installs or updates the zsh plugins, then syncs LazyVim plugins against the neovim just installed and rebuilds any outdated treesitter parsers
 6. **Summary** — recommends a reboot when the Linux kernel or core libraries were updated, and lists any warnings
 
@@ -118,21 +117,6 @@ Only one `dotup` runs at a time. If the dotfiles pull fails (offline, or local c
 Steps the environment cannot work without — the pull, the package manager, linking configs — stop the run. Everything else reports a warning and carries on. The exit status is `0` for a clean run, `1` when it stopped, and `2` when it finished with warnings.
 
 Output is minimal, with colored status indicators (`✓` up to date, `→` updating, `✗` error). Re-select the platform with `dotup -p` or `dotup --platform`.
-
-## Private dotfiles
-
-Setup and `dotup` may sync an adjacent private extension using the machine's normal authentication. It is not part of this public repository and is never required: if it is missing, inaccessible, unauthorized, empty, or otherwise unavailable, setup and updates skip it safely and continue with the public configuration.
-
-What this repository defines is only how an optional private layer is loaded:
-
-- Private configuration, when present, can be exposed through `OPENCODE_CONFIG` by `zshrc` and merged over the global config.
-- Optional private skills may be materialized into the registered skills directory without becoming part of this repository.
-- Optional private Claude Code settings may be merged into `~/.claude/settings.json` after the tracked ones, so they win over them.
-- Optional private WeeChat settings may be applied after the tracked ones, so they win over them.
-- Optional private application configuration may be materialized into the location that application reads. Where an application runs confined (a snap, for instance) the files are copied rather than linked, so an edit to the private source reaches those machines on the next `dotup` rather than immediately.
-- Future integrations should remain isolated from the public source of truth and require no public behavior when the private extension is absent.
-
-Set `DOTFILES_PRIVATE_REPO` or `DOTFILES_PRIVATE_DIR` to override the default repository or local path.
 
 ## Options
 

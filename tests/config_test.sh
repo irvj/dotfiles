@@ -37,3 +37,19 @@ test_json_merge_creates_missing_file() {
   $MERGED || fail "change not reported"
   [[ "$(jq -c . "$TEST_DIR/dest.json")" == '{"a":1}' ]] || fail "not created"
 }
+
+test_newsboat_config_replaces_links_and_backs_up_files() {
+  setup_home mac
+  mkdir "$HOME/.newsboat"
+  ln -s /nonexistent/urls "$HOME/.newsboat/urls"
+  echo mine > "$HOME/.newsboat/config"
+  "$HOME/.dotfiles/newsboat/install-config.sh"
+  assert_link "$HOME/.newsboat/urls" "$HOME/.dotfiles/newsboat/urls"
+  assert_link "$HOME/.newsboat/config" "$HOME/.dotfiles/newsboat/config"
+  [[ "$(cat "$HOME/.newsboat/config".backup.*)" == mine ]] || fail "config was not backed up"
+}
+
+test_newsboat_feeds_hold_no_credentials() {
+  ! grep -vE '^#' "$REPO/newsboat/urls" | grep -E '://[^/]*@|[?&](token|key|auth|secret|password)=' ||
+    fail "a feed URL embeds a credential"
+}
