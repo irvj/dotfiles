@@ -43,6 +43,8 @@ test_newsboat_config_replaces_links_and_backs_up_files() {
   mkdir "$HOME/.newsboat"
   ln -s /nonexistent/urls "$HOME/.newsboat/urls"
   echo mine > "$HOME/.newsboat/config"
+  # not the newsboat snap of the machine running the test
+  sed -i.bak "s#/snap/newsboat/current#$FAKE_ROOT&#g" "$HOME/.dotfiles/newsboat/install-config.sh"
   "$HOME/.dotfiles/newsboat/install-config.sh"
   assert_link "$HOME/.newsboat/urls" "$HOME/.dotfiles/newsboat/urls"
   assert_link "$HOME/.newsboat/config" "$HOME/.dotfiles/newsboat/config"

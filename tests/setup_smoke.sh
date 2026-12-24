@@ -40,6 +40,12 @@ check_logins() {
   grep -qE "^$PORT/tcp +ALLOW" <<< "$(ufw status)" || fail "the firewall does not allow port $PORT"
 }
 
+# undo what only GitHub's image does: it points every user's XDG_CONFIG_HOME at
+# the runner's home, and makes /usr/share writable by all, which compinit rejects
+unset XDG_CONFIG_HOME
+sed -i '/^XDG_CONFIG_HOME=/d' /etc/environment
+chmod -R go-w /usr/share
+
 # setup.sh clones from GitHub; hand it this checkout instead
 git config --system --add safe.directory '*'
 git clone -q --bare "$REPO" /srv/dotfiles.git
@@ -75,7 +81,14 @@ grep -q "Waiting for another package manager" "$WORK/log" || fail "setup did not
 check_logins
 
 echo "=== second run"
-bash -s vps -y < "$REPO/setup.sh"
+bash -s vps -y < "$REPO/setup.sh" 2>&1 | tee -a "$WORK/log"
 check_logins
+if grep -q "Some optional steps failed" "$WORK/log"; then
+  fail "setup finished with problems"
+fi
+
+# what the server is for: a shell that starts without complaint, and an editor
+output=$(login deploy 'zsh -ic exit' 2>&1)
+[[ -z "$output" ]] || fail "zsh printed: $output"
 login deploy 'zsh -ic "nvim --headless +qa"'
 echo "=== all logins checked"
