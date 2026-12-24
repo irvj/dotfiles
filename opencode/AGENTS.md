@@ -1,5 +1,7 @@
 # Global Instructions
 
+Project instructions and established project conventions override the style and workflow defaults here. The safety and secrets rules always apply.
+
 ## Communication
 
 - Be concise, direct, and factual.
@@ -12,10 +14,10 @@
 ## Repository Workflow
 
 - Inspect the repository and its existing conventions before making changes.
-- Prefer the smallest correct change.
+- Prefer the smallest correct change, limited to the requested task. Do not rewrite or reformat unrelated code.
 - Follow established project patterns instead of introducing new ones unnecessarily.
-- Preserve unrelated user changes in the worktree.
-- Keep scope limited to the requested task.
+- Never overwrite, revert, or discard changes made by the user.
+- Report unrelated problems you notice; do not fix them unasked.
 - Update relevant documentation when behavior or setup changes.
 
 ## Research And Thoroughness
@@ -25,6 +27,7 @@
 - Read the full context around matches, not just the matching lines. Open the whole file when its structure matters.
 - Follow chains of inheritance, composition, and precedence end to end instead of assuming the nearest file is the source of truth.
 - If a change does not produce the expected result, stop patching. Re-read the surrounding system with a wider lens and form a new hypothesis before the next attempt.
+- Check the installed version of a library and its docs or source before relying on its API; do not trust memory for it.
 - Scale investigation to the change: a one-line fix needs a narrow trace, a cross-cutting change needs a broad one.
 
 ## Ambiguity
@@ -38,7 +41,7 @@
 
 - Favor correctness, maintainability, security, and portability over expedience.
 - Avoid unnecessary abstractions, dependencies, and compatibility layers.
-- Do not rewrite or reformat unrelated code.
+- Ask before adding a dependency the task did not call for.
 - Treat generated files and symlinks according to the project's existing conventions.
 
 ## Comments
@@ -52,7 +55,9 @@
 ## Verification
 
 - Run the most relevant focused tests, linters, formatters, or build checks after changes.
-- Do not assume browser or running-app access; default to verification that runs inside the repository.
+- Do not assume browser or running-app access; default to verification that runs inside the repository. When browser access is available and the change is visual, use it.
+- Add or update tests for changed behavior where the project has a test suite.
+- Never weaken, skip, or delete a test or check to make it pass. Report failures that predate the change separately.
 - Prefer targeted verification first, followed by broader checks when practical.
 - Never claim that a check passed unless it was actually run.
 
@@ -67,11 +72,11 @@
 ## Git And Safety
 
 - Inspect `git status` and relevant diffs before and after changes.
-- Never use destructive commands such as `git reset --hard`, `git checkout --`, or `git clean` unless explicitly requested.
+- Never use destructive commands such as `git reset --hard`, `git checkout --`, `git restore`, `git clean`, `git stash drop`, `git branch -D`, or a force-push unless explicitly requested.
+- Ask before irreversible or externally visible actions that were not explicitly requested: deleting data or untracked files you did not create, running migrations against shared databases, deploying, publishing, or changing remote services.
 - Do not commit, amend, push, or alter git configuration unless explicitly requested.
 - When committing is explicitly requested, use a terse, one-line message with a lowercase first word by default.
 - Do not add a verbose commit body, description, or co-authored attribution.
-- Do not overwrite or revert changes made by the user.
 - Quote shell paths, especially paths containing spaces.
 - Prefer safe, reviewable file edits over ad-hoc shell redirection.
 

@@ -1,8 +1,14 @@
 #!/bin/bash
 set -e
 
-SKILLS_DIR="$HOME/.local/share/opencode/skills"
-SKILL_DIR="$SKILLS_DIR/frontend-design"
+# Installs the external frontend-design skill into each skills directory given
+# as an argument, or into OpenCode's when there are none. Only the
+# frontend-design folder in each is managed; other skills are left alone.
+
+if [[ $# -eq 0 ]]; then
+  set -- "$HOME/.local/share/opencode/skills"
+fi
+
 RAW_BASE="https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design"
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -15,13 +21,21 @@ mkdir -p "$TMP_DIR/frontend-design"
 curl "${CURL_OPTS[@]}" -fsSL "$RAW_BASE/SKILL.md" -o "$TMP_DIR/frontend-design/SKILL.md"
 curl "${CURL_OPTS[@]}" -fsSL "$RAW_BASE/LICENSE.txt" -o "$TMP_DIR/frontend-design/LICENSE.txt"
 
-if [[ -f "$SKILL_DIR/SKILL.md" ]] && cmp -s "$TMP_DIR/frontend-design/SKILL.md" "$SKILL_DIR/SKILL.md" && \
-  [[ -f "$SKILL_DIR/LICENSE.txt" ]] && cmp -s "$TMP_DIR/frontend-design/LICENSE.txt" "$SKILL_DIR/LICENSE.txt"; then
-  echo "frontend-design skill up to date"
-  exit 0
-fi
+changed=false
+for skills_dir in "$@"; do
+  skill_dir="$skills_dir/frontend-design"
+  if cmp -s "$TMP_DIR/frontend-design/SKILL.md" "$skill_dir/SKILL.md" && \
+    cmp -s "$TMP_DIR/frontend-design/LICENSE.txt" "$skill_dir/LICENSE.txt"; then
+    continue
+  fi
+  mkdir -p "$skills_dir"
+  rm -rf "$skill_dir"
+  cp -R "$TMP_DIR/frontend-design" "$skill_dir"
+  changed=true
+done
 
-mkdir -p "$SKILLS_DIR"
-rm -rf "$SKILL_DIR"
-mv "$TMP_DIR/frontend-design" "$SKILL_DIR"
-echo "frontend-design skill updated"
+if $changed; then
+  echo "frontend-design skill updated"
+else
+  echo "frontend-design skill up to date"
+fi

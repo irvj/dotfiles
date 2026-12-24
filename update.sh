@@ -845,12 +845,17 @@ install_weechat_config() {
   success "$output"
 }
 
-# Fetch the external OpenCode skills.
+# Fetch the external skills for OpenCode, and for Claude Code on the routes
+# that get it.
 update_skills() {
   local output
+  local skills_dirs=("$HOME/.local/share/opencode/skills")
 
-  if ! output=$("$DOTFILES/opencode/update-skills.sh" 2>&1); then
-    warn "OpenCode skill update failed" "$output"
+  if claude_wanted; then
+    skills_dirs+=("$HOME/.claude/skills")
+  fi
+  if ! output=$("$DOTFILES/opencode/update-skills.sh" "${skills_dirs[@]}" 2>&1); then
+    warn "skill update failed" "$output"
   elif [[ "$output" == *"updated" ]]; then
     info "$output"
   else

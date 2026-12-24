@@ -88,7 +88,7 @@ Regardless of route, setup installs the same environment, except where noted:
 - **Symlinked configs** — `zshrc`, `tmux.conf`, `gitconfig`, `starship.toml`, `ghostty/config`, plus the Neovim/LazyVim overrides
 - **Global OpenCode instructions** — `opencode/` is symlinked to `~/.config/opencode` and its `AGENTS.md` applies across repositories
 - **OpenCode theme** — `opencode/cli-settings.json` selects the tracked Liminal Salt theme for the OpenCode TUI and turns on inline image previews for attachments and tool results. OpenCode writes its own preferences to `~/.config/opencode/cli.json`, so `dotup` merges the tracked keys into that file rather than linking it: they win, and anything set in OpenCode survives. Removing a key from the repo leaves it on machines that already have it
-- **OpenCode skills** — `dotup` fetches Anthropic's current `frontend-design` skill into `~/.local/share/opencode/skills/`
+- **Agent skills** — `dotup` fetches Anthropic's current `frontend-design` skill into `~/.local/share/opencode/skills/` for OpenCode and, on the routes that get Claude Code, `~/.claude/skills/`. It replaces only the `frontend-design` folder in each
 - **Optional private extension** — an adjacent private source may be synced when provisioned or updated, but is never required for the public configuration
 - **Neovim system-clipboard yank** (`<leader>y` / `<leader>Y`) — OSC 52 forwarded by tmux over SSH, `xsel` on desktop/WSL
 
@@ -99,7 +99,7 @@ Run `dotup` from any shell. It brings the machine to the state its route declare
 1. **Dotfiles** — pulls this repo, and re-runs itself if `update.sh` changed
 2. **Packages** — upgrades all system packages (Homebrew or apt) and installs any missing ones declared in [`lib/common.sh`](lib/common.sh), so the declared set is always complete. On Linux this is one `apt-get update`, one upgrade, and one install
 3. **Tools** — installs or updates neovim, lazygit, starship, OpenCode, Claude Code, rust, and the Nerd Font where the route has them (arch-aware: x86_64 or arm64 where applicable). On Linux, newsboat's snap is installed if absent and refreshed; snapd already refreshes snaps on its own schedule, so `dotup` just pulls that forward. On mac, neovim, lazygit, starship, newsboat, and WeeChat ride along with the Homebrew upgrade
-4. **Configs** — re-runs `install.sh` (re-symlinks everything and prunes links to removed files), syncs the optional private extension, places the newsboat, OpenCode, and Claude Code configs, applies the WeeChat settings, and fetches the OpenCode skills
+4. **Configs** — re-runs `install.sh` (re-symlinks everything and prunes links to removed files), syncs the optional private extension, places the newsboat, OpenCode, and Claude Code configs, applies the WeeChat settings, and fetches the agent skills
 5. **Plugins** — installs or updates the zsh plugins, then syncs LazyVim plugins against the neovim just installed
 6. **Summary** — recommends a reboot when the Linux kernel or core libraries were updated, and lists any warnings
 

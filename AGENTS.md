@@ -32,7 +32,8 @@ Liminal Salt visual theme and the current symlink-based installation model.
   `~/.claude` on the `mac`, `workstation`, and `vps` routes.
 - `opencode/` contains the public OpenCode configuration, theme, instructions,
   terminal client settings and the script that merges them into OpenCode's
-  `cli.json`, and the external skill-sync script.
+  `cli.json`, and the external skill-sync script, which also installs into
+  `~/.claude/skills` on the routes that get Claude Code.
 
 ## Change Rules
 
@@ -50,8 +51,8 @@ Liminal Salt visual theme and the current symlink-based installation model.
   that could remove unrelated user configuration.
 - Treat tracked files as public. Never add secrets, credentials, private
   prompts, private paths, or private repository contents.
-- Use `apply_patch` for manual edits. Do not commit, push, or change git
-  configuration unless explicitly requested.
+- Use your file-editing tool for manual edits. Do not commit, push, or change
+  git configuration unless explicitly requested.
 
 ## Optional Private Extension
 
