@@ -180,7 +180,7 @@ ui_init() {
     measure_terminal
     if [[ "$COLS" -ge 40 && "$ROWS" -ge 8 ]]; then
       LIVE=true
-      printf '\033[?25l'
+      hide_cursor
       trap measure_terminal WINCH
     fi
   fi
@@ -196,15 +196,17 @@ measure_terminal() {
 
 # Remove the temporary files and give the terminal back as it was.
 ui_cleanup() {
-  if $LIVE; then
-    printf '\033[?25h'
-  fi
+  show_cursor
   if [[ -n "${RUN_DIR:-}" ]]; then
     rm -rf "$RUN_DIR"
   fi
 }
 
 # --- display ---
+
+# The cursor is hidden while the window is redrawn, and shown for a prompt.
+hide_cursor() { if $LIVE; then printf '\033[?25l'; fi; }
+show_cursor() { if $LIVE; then printf '\033[?25h'; fi; }
 
 # Print a result as its display line.
 result_line() {

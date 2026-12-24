@@ -11,8 +11,12 @@ unlock_sudo() {
     if [[ ! -t 0 ]]; then
       return 0
     fi
+    # the pull has already drawn the window; the prompt takes its place
+    clear_window
+    show_cursor
     echo "sudo is needed for the system packages."
     sudo -v || abort "sudo is needed to update this machine"
+    hide_cursor
   fi
   # also when no password was asked for: one given shortly before this run
   # would otherwise expire during it

@@ -36,6 +36,7 @@ source "$DOTFILES/lib/ui.sh"
 
 # Stop before any step has run.
 abort() {
+  clear_window
   echo "${RED}✗${NC} $1" >&2
   exit 1
 }

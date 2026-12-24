@@ -117,6 +117,45 @@ test_live_window_lists_the_pull_after_starting_over() {
     fail "the window does not list the pull once"
 }
 
+# A sudo that asks for a password, and accepts only "right".
+stub_sudo_password() {
+  rm "$HOME/.local/bin/sudo"
+  cat > "$HOME/.local/bin/sudo" <<'STUB'
+#!/bin/bash
+if [[ "$1" == "-v" ]]; then
+  read -rsp "[sudo] password: " password < /dev/tty
+  echo
+  [[ "$password" == right ]] || exit 1
+  : > "$TEST_DIR/unlocked"
+elif [[ -e "$TEST_DIR/unlocked" ]]; then
+  exec "$REPO/tests/stubs/sudo" "$@"
+else
+  exit 1
+fi
+STUB
+  chmod +x "$HOME/.local/bin/sudo"
+}
+
+test_sudo_prompt_replaces_the_live_window() {
+  local password
+  command -v python3 > /dev/null || skip "python3 not installed"
+  setup_home workstation
+  stub_sudo_password
+  for password in wrong right; do
+    OUTPUT=$(TERMINAL_ANSWER=$password python3 "$REPO/tests/terminal.py" \
+      --answer "[sudo] password:" "$HOME/.dotfiles/update.sh" 2>&1) || true
+    assert_output "answered: 1"
+    # the pull's window, drawn before the prompt, must not stay behind
+    refute_output "0/1"
+    assert_output "sudo is needed for the system packages."
+    if [[ "$password" == wrong ]]; then
+      assert_output "sudo is needed to update this machine"
+    else
+      assert_output "steps finished"
+    fi
+  done
+}
+
 # --- upgraded packages ---
 
 test_mac_summary_lists_upgraded_packages() {
