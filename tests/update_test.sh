@@ -91,6 +91,70 @@ test_live_window_lists_the_pull_after_starting_over() {
     fail "the window does not list the pull once"
 }
 
+# --- upgraded packages ---
+
+test_mac_summary_lists_upgraded_packages() {
+  setup_home mac
+  stub brew <<'STUB'
+case "$*" in
+  "upgrade --formula") : > "$TEST_DIR/upgraded" ;;
+  "list --formula --versions")
+    if [[ -e "$TEST_DIR/upgraded" ]]; then
+      printf '%s\n' "abseil 1.0 2.0" "git 2.0" "glow 3.0" "ripgrep 14.1.1" "zlib 1.0"
+    else
+      printf '%s\n' "abseil 1.0" "git 2.0" "ripgrep 14.1.0" "zlib 1.0"
+    fi ;;
+esac
+STUB
+  dotup
+  assert_status 0
+  # declared packages come first; unchanged ones are left out
+  assert_output "    homebrew packages: 3 updated
+      glow 3.0 installed
+      ripgrep 14.1.0 → 14.1.1
+      abseil 1.0 → 2.0
+"
+  refute_output "zlib"
+  assert_output "homebrew casks up to date"
+}
+
+test_mac_failed_upgrade_lists_what_changed() {
+  setup_home mac
+  stub brew <<'STUB'
+case "$*" in
+  "upgrade --formula") : > "$TEST_DIR/upgraded"; echo "Error: zlib: no bottle"; exit 1 ;;
+  "list --formula --versions")
+    if [[ -e "$TEST_DIR/upgraded" ]]; then echo "git 2.1"; else echo "git 2.0"; fi ;;
+esac
+STUB
+  dotup
+  assert_status 1
+  assert_output "homebrew upgrade failed"
+  assert_output "Error: zlib: no bottle"
+  assert_output "git 2.0 → 2.1"
+}
+
+test_linux_summary_caps_upgraded_packages() {
+  setup_home workstation
+  stub apt-get <<< '[[ "$*" != *" upgrade "* ]] || : > "$TEST_DIR/upgraded"'
+  stub dpkg-query <<'STUB'
+[[ "$*" == *Status-Status* ]] || exit 1
+version=1.0
+if [[ -e "$TEST_DIR/upgraded" ]]; then version=2.0; fi
+for i in 01 02 03 04 05 06 07 08 09 10 11 12; do echo "installed lib$i $version"; done
+echo "installed tmux $version"
+echo "config-files removed $version"
+STUB
+  dotup
+  assert_output "system packages: 13 updated
+      tmux 1.0 → 2.0
+      lib01 1.0 → 2.0"
+  assert_output "and 3 more, listed in $HOME/.local/state/dotfiles/dotup.log"
+  refute_output "lib10"
+  refute_output "removed"
+  grep -q "lib12 1.0 → 2.0" "$HOME/.local/state/dotfiles/dotup.log" || fail "the log lacks the full list"
+}
+
 # --- lock ---
 
 test_second_run_is_refused() {

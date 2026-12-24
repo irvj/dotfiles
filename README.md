@@ -106,7 +106,7 @@ Run `dotup` from any shell. It brings the machine to the state its route declare
 
 Linux package-configuration prompts never appear during `dotup`: apt answers each with its default and keeps locally modified config files. If another process such as unattended-upgrades holds apt's locks, `dotup` waits up to 10 minutes for it.
 
-On a terminal, `dotup` shows the last three results, the running step with its elapsed time, and a bar counting steps; without one, it prints a line per result. Either way it ends with a summary of what was updated and, for each problem, the lines of output that matter. The full log is `~/.local/state/dotfiles/dotup.log`, with the previous run's beside it as `dotup.log.1`.
+On a terminal, `dotup` shows the last three results, the running step with its elapsed time, and a bar counting steps; without one, it prints a line per result. Either way it ends with a summary of what was updated, with the old and new version of up to 10 Homebrew or apt packages (the log has them all), and, for each problem, the lines of output that matter. The full log is `~/.local/state/dotfiles/dotup.log`, with the previous run's beside it as `dotup.log.1`.
 
 No step waits for input. If `sudo` needs a password, `dotup` asks for it once at the start; a step that asks for anything later is stopped and reported. Each step also has a generous time limit, except the apt upgrade, since stopping it partway could leave packages half installed.
 

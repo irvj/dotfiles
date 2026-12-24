@@ -34,42 +34,33 @@ update_brew() {
   success "homebrew definitions updated"
 }
 
-# Install any missing declared formulae, upgrade every formula, and report
-# version changes for neovim, lazygit, and starship.
+# Print the installed formulae, or with --cask the casks, as "name version".
+brew_versions() { brew list "${1:---formula}" --versions 2>/dev/null || true; }
+
+# Install any missing declared formulae and upgrade every formula.
 upgrade_formulae() {
-  local nvim_before lazygit_before starship_before tool before after
+  local before failure=""
 
-  nvim_before=$(nvim_version)
-  lazygit_before=$(lazygit_version)
-  starship_before=$(starship_version)
-
+  before=$(brew_versions)
   # installs any formula added to the list since this machine was set up
-  run brew install "${BREW_PACKAGES[@]}" || die "formula install failed"
-  run brew upgrade --formula || die "homebrew upgrade failed"
-  if [[ -z "$OUTPUT" ]]; then
-    success "homebrew packages up to date"
-  else
-    success "homebrew packages upgraded"
+  if ! run brew install "${BREW_PACKAGES[@]}"; then
+    failure="formula install failed"
+  elif ! run brew upgrade --formula; then
+    failure="homebrew upgrade failed"
   fi
-
-  for tool in neovim lazygit starship; do
-    case "$tool" in
-      neovim)   before="$nvim_before";     after=$(nvim_version) ;;
-      lazygit)  before="$lazygit_before";  after=$(lazygit_version) ;;
-      starship) before="$starship_before"; after=$(starship_version) ;;
-    esac
-    if [[ "$before" != "$after" ]]; then
-      changed "$tool v$before → v$after"
-    else
-      success "$tool v$after"
-    fi
-  done
+  if [[ -n "$failure" ]]; then
+    report fatal "$failure"
+  fi
+  report_packages "homebrew packages" "$failure" "$before" "$(brew_versions)" "${BREW_PACKAGES[@]}"
+  [[ -z "$failure" ]] || exit 1
 }
 
 # Install the JetBrains Mono Nerd Font cask if it is missing, and upgrade every
 # cask. Apart from the formulae, since a cask that fails, because it needs a
 # password, say, should not stop the run.
 upgrade_casks() {
+  local before failure=""
+
   if ! brew list --cask font-jetbrains-mono-nerd-font &>/dev/null; then
     if run brew install --cask font-jetbrains-mono-nerd-font; then
       changed "jetbrains mono nerd font installed"
@@ -77,9 +68,10 @@ upgrade_casks() {
       warn "jetbrains mono nerd font install failed"
     fi
   fi
-  if run brew upgrade --cask; then
-    success "homebrew casks up to date"
-  else
-    warn "cask upgrade failed"
+  before=$(brew_versions --cask)
+  if ! run brew upgrade --cask; then
+    failure="cask upgrade failed"
+    warn "$failure"
   fi
+  report_packages "homebrew casks" "$failure" "$before" "$(brew_versions --cask)"
 }

@@ -281,32 +281,39 @@ prepare_apt() {
   success "package lists updated"
 }
 
+# Print the installed packages as "name version".
+apt_versions() {
+  dpkg-query -W -f='${db:Status-Status} ${Package} ${Version}\n' 2>/dev/null |
+    awk '$1 == "installed" { print $2, $3 }' || true
+}
+
 # Upgrade system packages and install the ones prepare_apt listed.
 upgrade_apt() {
-  local name packages=()
+  local name before failure="" packages=()
 
-  run apt_get "$APT_UPGRADE" -y || die "system package upgrade failed"
-  if grep -q "^0 upgraded" <<< "$OUTPUT"; then
-    success "system packages up to date"
-  else
-    success "system packages upgraded"
-  fi
-  # "Setting up" only appears for a package installed by this run; a bare
-  # name match also hits the autoremove list of old kernels
-  if grep -q "^Setting up \(linux-image\|pve-kernel\|proxmox-kernel\)" <<< "$OUTPUT"; then
-    need_reboot
-  fi
-
-  # installs any package added to the list since this machine was set up
+  # includes any package added to the list since this machine was set up
   while IFS= read -r name; do
     packages+=("$name")
   done < "$RUN_DIR/packages"
-  run apt_get install -y "${packages[@]}" || die "package install failed"
-  if grep -q "0 newly installed" <<< "$OUTPUT"; then
-    success "declared packages present"
+
+  before=$(apt_versions)
+  if ! run apt_get "$APT_UPGRADE" -y; then
+    failure="system package upgrade failed"
   else
-    changed "installed missing packages"
+    # "Setting up" only appears for a package installed by this run; a bare
+    # name match also hits the autoremove list of old kernels
+    if grep -q "^Setting up \(linux-image\|pve-kernel\|proxmox-kernel\)" <<< "$OUTPUT"; then
+      need_reboot
+    fi
+    if ! run apt_get install -y "${packages[@]}"; then
+      failure="package install failed"
+    fi
   fi
+  if [[ -n "$failure" ]]; then
+    report fatal "$failure"
+  fi
+  report_packages "system packages" "$failure" "$before" "$(apt_versions)" "${packages[@]}"
+  [[ -z "$failure" ]] || exit 1
 
   if grep -qx "docker-ce" "$RUN_DIR/packages"; then
     ensure_docker_group

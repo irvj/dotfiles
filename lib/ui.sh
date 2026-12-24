@@ -57,6 +57,62 @@ die() { report fatal "$1"; exit 1; }
 # Recommend a reboot in the summary.
 need_reboot() { report reboot ""; }
 
+# How many packages the summary lists for each package manager.
+PACKAGES_SHOWN=10
+
+# Compare two lists of "name version" lines and print each package that was
+# upgraded, and each declared one that was installed, with the declared ones
+# first. The remaining arguments are the declared names.
+list_package_changes() {
+  local before="$1" after="$2"
+  shift 2
+
+  awk -v declared=" $* " '
+    NR == FNR { old[$1] = $NF; next }
+    NF < 2 || seen[$1]++ { next }
+    {
+      wanted = index(declared, " " $1 " ")
+      if ($1 in old) {
+        if (old[$1] == $NF) next
+        line = $1 " " old[$1] " → " $NF
+      } else if (wanted) {
+        line = $1 " " $NF " installed"
+      } else {
+        next
+      }
+      if (wanted) print line
+      else rest = rest line "\n"
+    }
+    END { printf "%s", rest }
+  ' <(printf '%s\n' "$before") <(printf '%s\n' "$after")
+}
+
+# Report what a package manager changed: a count as the result, the first few
+# packages in the summary, and all of them in the log. With a failure message,
+# which the caller has already reported, says nothing when nothing changed.
+# usage: report_packages LABEL FAILURE BEFORE AFTER [DECLARED...]
+report_packages() {
+  local label="$1" failure="$2" list count line
+  shift 2
+
+  list=$(list_package_changes "$@")
+  if [[ -z "$list" ]]; then
+    if [[ -z "$failure" ]]; then
+      success "$label up to date"
+    fi
+    return 0
+  fi
+  count=$(grep -c . <<< "$list")
+  printf '%s\n' "$label updated:" "$list" >> "$LOG"
+  changed "$label: $count updated"
+  while IFS= read -r line; do
+    report detail "$line"
+  done < <(head -n "$PACKAGES_SHOWN" <<< "$list")
+  if ((count > PACKAGES_SHOWN)); then
+    report detail "and $((count - PACKAGES_SHOWN)) more, listed in $LOG"
+  fi
+}
+
 # List a change made before this process started, without printing it again.
 carry_over() {
   CHANGES+=("$1")
@@ -320,6 +376,8 @@ collect_results() {
   while IFS=$'\t' read -r kind at text; do
     case "$kind" in
       reboot) REBOOT_NEEDED=true; continue ;;
+      # belongs to the change before it, in the summary only
+      detail) CHANGES+=("  $text"); continue ;;
       changed) CHANGES+=("$text") ;;
       note) NOTES+=("$text") ;;
       warn|fatal)
