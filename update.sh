@@ -546,8 +546,8 @@ update_newsboat_snap() {
   fi
 
   # snapd may have been installed by the apt step just above, so its socket may
-  # not be up yet. Without systemd (some containers, WSL) it never will be, and
-  # `snap wait` would wait for it forever.
+  # not be up yet. Without systemd (some containers, WSL) it never will be;
+  # there `snap wait` waits forever and other snap commands for two minutes.
   if ! $SUDO test -e /run/snapd.socket; then
     $SUDO systemctl enable --now snapd.socket > /dev/null 2>&1 || true
     if ! $SUDO test -e /run/snapd.socket; then

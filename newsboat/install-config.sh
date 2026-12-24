@@ -8,18 +8,16 @@ PRIVATE_DIR="${DOTFILES_PRIVATE_DIR:-$HOME/.local/share/opencode/private}"
 # ~/snap/newsboat/<revision>, and it cannot read hidden paths in the real home,
 # so a link into a dotfiles checkout is refused and the files are copied
 # instead. snapd carries the copy forward on refresh. `current` exists once the
-# snap has run; before that, the revision comes from `snap list`.
+# snap has run; before that, the revision comes from the link snapd keeps in
+# /snap. `snap list` would retry for two minutes where snapd is not running.
 DEST=""
 MODE="link"
 if [[ -d "$HOME/snap/newsboat/current" ]]; then
   DEST="$HOME/snap/newsboat/current/.newsboat"
   MODE="copy"
-elif command -v snap > /dev/null 2>&1; then
-  REV=$(snap list newsboat 2>/dev/null | awk 'NR==2 {print $3}')
-  if [[ -n "$REV" ]]; then
-    DEST="$HOME/snap/newsboat/$REV/.newsboat"
-    MODE="copy"
-  fi
+elif [[ -L /snap/newsboat/current ]]; then
+  DEST="$HOME/snap/newsboat/$(readlink /snap/newsboat/current)/.newsboat"
+  MODE="copy"
 fi
 [[ -n "$DEST" ]] || DEST="$HOME/.newsboat"
 

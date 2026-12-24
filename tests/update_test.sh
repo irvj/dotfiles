@@ -139,8 +139,8 @@ test_newsboat_skipped_without_snapd() {
   assert_status 0
   assert_output "snapd is not running here, skipping newsboat"
   assert_called "systemctl enable --now snapd.socket"
-  refute_called "snap wait"
-  refute_called "snap install"
+  # every snap command stalls without snapd
+  ! grep -q '^snap ' "$CALLS" || fail "ran a snap command"
 }
 
 test_newsboat_install_bounds_the_seed_wait() {
