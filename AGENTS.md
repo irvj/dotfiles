@@ -43,7 +43,8 @@ Liminal Salt visual theme and the current symlink-based installation model.
   `~/.claude/skills` on the routes that get Claude Code.
 
 - `tests/` contains the test suite (`run.sh`), its stub tools, and the real
-  `dotup` (`smoke.sh`) and `vps` setup (`setup_smoke.sh`) runs for CI.
+  `dotup` (`smoke.sh`, and `sudo_smoke.sh` with a password prompt) and `vps`
+  setup (`setup_smoke.sh`) runs for CI.
   `.github/workflows/` runs them all.
 
 ## Change Rules

@@ -39,12 +39,7 @@ jobs:
       # the runner's own kernel and large preinstalled packages (browsers,
       # SDKs) take minutes to upgrade and have nothing to do with dotup
       - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          apt-get -s upgrade | awk '/^Inst /{print $2}' |
-            xargs -r dpkg-query -W -f='${Installed-Size} ${Package}\n' |
-            awk '$1 > 50000 || $2 ~ /^linux-/ {print $2}' |
-            xargs -r sudo apt-mark hold
+        run: tests/hold_packages.sh
       # start like a new Mac: upgrading everything the runner preinstalls takes
       # minutes. Some casks refuse to uninstall, which does no harm here
       - if: runner.os == 'macOS'
@@ -63,13 +58,18 @@ jobs:
       - uses: actions/checkout@v7
       # as in the smoke job, keep the runner's own large packages out of it
       - run: |
-          sudo apt-get update -qq
+          tests/hold_packages.sh
           sudo apt-get install -y openssh-server
-          apt-get -s upgrade | awk '/^Inst /{print $2}' |
-            xargs -r dpkg-query -W -f='${Installed-Size} ${Package}\n' |
-            awk '$1 > 50000 || $2 ~ /^linux-/ {print $2}' |
-            xargs -r sudo apt-mark hold
       - run: sudo CI=true tests/setup_smoke.sh
+
+  # dotup in a terminal, as a user whose sudo asks for a password
+  smoke-sudo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: tests/hold_packages.sh
+      - run: sudo CI=true tests/sudo_smoke.sh
 
   # Debian as root, the proxmox route in a container, where snapd cannot run
   smoke-debian:

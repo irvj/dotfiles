@@ -100,6 +100,22 @@ STEPS
   assert_output "tool v1 → v2"
 }
 
+test_ui_keeps_an_earlier_sudo_login_alive() {
+  setup_home workstation
+  # the stub needs no password, as when one was given just before the run
+  run_steps <<'STEPS'
+PLATFORM=workstation
+source "$DOTFILES/lib/common.sh"
+source "$DOTFILES/lib/linux.sh"
+init_linux
+SUDO_REFRESHED=-60
+slow() { command -p sleep 0.3; }
+plan "slow" 0 slow
+STEPS
+  assert_status 0
+  [[ "$(grep -c '^sudo -v' "$CALLS")" -eq 2 ]] || fail "the login was not refreshed during the step"
+}
+
 test_ui_problem_details_and_causes() {
   run_steps <<'STEPS'
 offline() { echo "unrelated"; echo "fatal: Could not resolve host: x.org"; warn "download failed"; }

@@ -7,13 +7,19 @@
 # Ask for the sudo password once, before the display starts, if one is needed.
 # run_step keeps the credentials fresh from then on.
 unlock_sudo() {
-  if sudo -n true 2>/dev/null || [[ ! -t 0 ]]; then
-    return 0
+  if ! sudo -n true 2>/dev/null; then
+    if [[ ! -t 0 ]]; then
+      return 0
+    fi
+    echo "sudo is needed for the system packages."
+    sudo -v || abort "sudo is needed to update this machine"
   fi
-  echo "sudo is needed for the system packages."
-  sudo -v || abort "sudo is needed to update this machine"
-  SUDO_PASSWORD_GIVEN=true
-  SUDO_REFRESHED=$SECONDS
+  # also when no password was asked for: one given shortly before this run
+  # would otherwise expire during it
+  if sudo -n -v 2>/dev/null; then
+    KEEP_SUDO=true
+    SUDO_REFRESHED=$SECONDS
+  fi
 }
 
 # Settings shared by every apt and privileged step on the Linux routes.

@@ -338,9 +338,9 @@ collect_results() {
   done < "$RESULTS"
 }
 
-# Refresh sudo's credentials once a minute, when a password was given for them.
+# Refresh sudo's credentials once a minute, when there are any to refresh.
 keep_sudo() {
-  if ${SUDO_PASSWORD_GIVEN:-false} && ((SECONDS - ${SUDO_REFRESHED:-0} >= 60)); then
+  if ${KEEP_SUDO:-false} && ((SECONDS - ${SUDO_REFRESHED:-0} >= 60)); then
     sudo -n -v 2>/dev/null || true
     SUDO_REFRESHED=$SECONDS
   fi

@@ -1,11 +1,12 @@
 """Run a command on a simulated 80x24 terminal.
 
-usage: terminal.py [--interrupt TEXT] COMMAND...
+usage: terminal.py [--interrupt TEXT | --answer TEXT] COMMAND...
 
 Prints the largest number of lines the display redrew, then the final screen,
-and exits with the command's status, or 124 after 30 seconds. --interrupt
+and exits with the command's status, or 124 after 30 seconds or $TERMINAL_TIMEOUT. --interrupt
 presses Ctrl-C once TEXT has appeared, and prints the screen at that moment
-between "--- interrupted at" and "--- end".
+between "--- interrupted at" and "--- end". --answer types $TERMINAL_ANSWER and
+Enter each time TEXT appears, and prints how often it did.
 """
 import fcntl
 import os
@@ -44,7 +45,10 @@ def replay(text):
 
 
 args = sys.argv[1:]
-interrupt = None
+interrupt = question = None
+answered = 0
+if args[0] == "--answer":
+    question, args = args[1].encode(), args[2:]
 if args[0] == "--interrupt":
     interrupt, args = args[1].encode(), args[2:]
 
@@ -56,7 +60,7 @@ if pid == 0:
     os.environ["TERM"] = "xterm-256color"
     os.execvp(args[0], args)
 
-deadline = time.time() + 30
+deadline = time.time() + int(os.environ.get("TERMINAL_TIMEOUT", "30"))
 output = b""
 while time.time() < deadline:
     if select.select([fd], [], [], 0.1)[0]:
@@ -72,6 +76,11 @@ while time.time() < deadline:
         print(f"--- interrupted at\n{screen}\n--- end")
         os.write(fd, b"\x03")
         interrupt = None
+    if question and output.count(question) > answered:
+        # sudo discards what is typed before it has turned echo off
+        time.sleep(0.5)
+        os.write(fd, os.environ["TERMINAL_ANSWER"].encode() + b"\n")
+        answered += 1
 else:
     os.kill(pid, signal.SIGKILL)
     print("timed out")
@@ -79,6 +88,8 @@ status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
 
 text = output.decode("utf-8", "replace")
 screen, tallest = replay(text)
+if question:
+    print(f"answered: {answered}")
 print(f"window: {tallest} lines")
 print("cursor: " + ("shown" if text.rfind("\x1b[?25h") > text.rfind("\x1b[?25l") else "hidden"))
 print(screen)
