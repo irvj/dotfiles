@@ -78,6 +78,19 @@ test_starts_over_in_the_pulled_version() {
   [[ ! -L "$HOME/.dotfiles/.update.lock" ]] || fail "lock left behind"
 }
 
+test_live_window_lists_the_pull_after_starting_over() {
+  local window
+  command -v python3 > /dev/null || skip "python3 not installed"
+  setup_home mac
+  push_upstream README.md "changed"
+  # long enough for the window to be drawn
+  stub brew <<< '[[ "$1" != update ]] || /bin/sleep 2'
+  OUTPUT=$(python3 "$REPO/tests/terminal.py" --interrupt "homebrew definitions" "$HOME/.dotfiles/update.sh" 2>&1) || true
+  window=$(sed -n '/^--- interrupted at/,/^--- end/p' <<< "$OUTPUT")
+  [[ "$(grep -c "dotfiles updated (1 files changed)" <<< "$window")" -eq 1 ]] ||
+    fail "the window does not list the pull once"
+}
+
 # --- lock ---
 
 test_second_run_is_refused() {

@@ -151,7 +151,7 @@ else
   ui_init resume
   count=$(git -C "$DOTFILES" diff --name-only "$DOTUP_REVISION" HEAD | wc -l | tr -d ' ')
   unset DOTUP_REVISION
-  CHANGES+=("dotfiles updated ($count files changed)")
+  carry_over "dotfiles updated ($count files changed)"
 fi
 
 # package lists and helpers, then the steps

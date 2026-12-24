@@ -57,6 +57,12 @@ die() { report fatal "$1"; exit 1; }
 # Recommend a reboot in the summary.
 need_reboot() { report reboot ""; }
 
+# List a change made before this process started, without printing it again.
+carry_over() {
+  CHANGES+=("$1")
+  HISTORY+=("changed"$'\t'"$1")
+}
+
 # Run a command, logging it and its output. The output is also left in OUTPUT.
 run() {
   local status=0 start
