@@ -384,6 +384,8 @@ likely_cause() {
     echo "the disk is full"
   elif grep -qiE 'could not get lock|already locked|another active homebrew' <<< "$text"; then
     echo "another package manager is running; run dotup again once it finishes"
+  elif grep -q 'enterprise\.proxmox\.com' <<< "$text"; then
+    echo "the Proxmox enterprise repository needs a subscription; without one, switch to the no-subscription repository"
   elif grep -qiE 'a (terminal|password) is required' <<< "$text"; then
     echo "it needs your password; run the last command in the log yourself"
   elif grep -qiE 'not possible to fast-forward|diverging branches' <<< "$text"; then

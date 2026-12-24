@@ -55,6 +55,22 @@ jobs:
       - if: always()
         run: tests/run.sh
 
+  # the real vps route on a throwaway server, twice, checked by logging in
+  smoke-setup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # as in the smoke job, keep the runner's own large packages out of it
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y openssh-server
+          apt-get -s upgrade | awk '/^Inst /{print $2}' |
+            xargs -r dpkg-query -W -f='${Installed-Size} ${Package}\n' |
+            awk '$1 > 50000 || $2 ~ /^linux-/ {print $2}' |
+            xargs -r sudo apt-mark hold
+      - run: sudo CI=true tests/setup_smoke.sh
+
   # Debian as root, the proxmox route in a container, where snapd cannot run
   smoke-debian:
     runs-on: ubuntu-24.04

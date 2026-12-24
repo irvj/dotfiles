@@ -19,13 +19,15 @@ curl -fsSL https://raw.githubusercontent.com/irvj/dotfiles/main/setup.sh | bash 
 **Runs as root.** Installs packages via apt, then provisions a hardened server:
 
 - `ufw` and `sudo`
-- a non-root login user (`deploy` unless you pass `--user NAME`) with passwordless sudo and `docker` group membership, with root's SSH `authorized_keys` added to its own. An existing user is adopted rather than recreated: its keys are kept, and a sudoers file it already has with other rules is left alone
-- disables root SSH login and password authentication
-- enables `ufw` (allows OpenSSH only)
+- a non-root login user (`deploy` unless you pass `--user NAME`) with passwordless sudo and `docker` group membership, with root's SSH `authorized_keys` added to its own (keys tied to a command are left out, except that a cloud image's "log in as" restriction is lifted). An existing user is adopted rather than recreated: its keys are kept, and a sudoers file it already has with other rules is left alone
+- disables root SSH login and every form of password authentication
+- enables `ufw` (allows only the ports SSH uses)
 
 The dotfiles environment, including [Docker](#docker), is installed for that user.
 
-> **Warning:** This route locks out root SSH access and enables a firewall. Make sure your SSH key is in `/root/.ssh/authorized_keys` before running. When the login user already exists (a re-run, or an existing server), setup lists what it will change — including that enabling ufw blocks any other incoming ports it has no rules for — and asks before touching anything.
+Before it changes SSH, setup checks that the login user has a usable key and that sshd's own rules (`AllowUsers` and the like) let it in, and stops if not. If sshd rejects the new settings or would still allow root or passwords, the previous ones are restored.
+
+> **Warning:** This route locks out root SSH access and enables a firewall. Make sure your SSH key is in `/root/.ssh/authorized_keys` before running, and keep your session open until you have logged in as the new user from another terminal. When the login user already exists (a re-run, or an existing server), setup lists what it will change — including that enabling ufw blocks any other incoming ports it has no rules for — and asks before touching anything.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/irvj/dotfiles/main/setup.sh | bash -s vps
@@ -34,7 +36,7 @@ curl -fsSL https://raw.githubusercontent.com/irvj/dotfiles/main/setup.sh | bash 
 
 ### `proxmox`
 
-**Runs as root.** Installs packages via apt and the dotfiles environment for root. Does **not** create a user, install `ufw`/`sudo`, modify SSH config, or enable a firewall. Also works for LXC containers. On a Proxmox VE host itself, packages are upgraded with `full-upgrade`, and newsboat (with its `snapd`) and WeeChat are left out to keep the hypervisor lean.
+**Runs as root.** Installs packages via apt and the dotfiles environment for root. Does **not** create a user, install `ufw`/`sudo`, modify SSH config, or enable a firewall. Also works for LXC containers. On a Proxmox VE host itself, packages are upgraded with `full-upgrade`, and newsboat (with its `snapd`) and WeeChat are left out to keep the hypervisor lean. A host without a subscription needs its enterprise repositories switched to the no-subscription one first; setup says so if it runs into them.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/irvj/dotfiles/main/setup.sh | bash -s proxmox
@@ -112,7 +114,7 @@ Only one `dotup` runs at a time. If the dotfiles pull fails (offline, or local c
 
 ## Tests
 
-`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; tests that need ShellCheck, nvim, or python3 are skipped where it is missing. GitHub Actions runs it on every push, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`, which refuses to run outside CI).
+`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; tests that need ShellCheck, nvim, or python3 are skipped where it is missing. GitHub Actions runs it on every push, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`) and the real `vps` route on a throwaway Ubuntu server, checked by logging in to it (`tests/setup_smoke.sh`). Both refuse to run outside CI.
 
 Steps the environment cannot work without — the pull, the package manager, linking configs — stop the run. Everything else reports a warning and carries on. The exit status is `0` for a clean run, `1` when it stopped, and `2` when it finished with warnings.
 
@@ -120,7 +122,7 @@ Output is minimal, with colored status indicators (`✓` up to date, `→` updat
 
 ## Options
 
-Pass `-y` to skip the confirmation prompts (the shell reset, and the vps route's existing-user check). Without a terminal and without `-y`, both are treated as "no" — the reset is skipped, and a vps re-run stops before changing anything:
+Pass `-y` to skip the confirmation prompts (the shell reset, and the vps route's existing-user check). Without a terminal and without `-y`, both are treated as "no" — the reset is skipped, and a vps re-run stops before changing anything. The reset moves your existing shell, nvim, and tmux files to `~/.setup-backup.<timestamp>`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/irvj/dotfiles/main/setup.sh | bash -s mac -y

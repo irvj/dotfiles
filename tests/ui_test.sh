@@ -105,17 +105,20 @@ test_ui_problem_details_and_causes() {
 offline() { echo "unrelated"; echo "fatal: Could not resolve host: x.org"; warn "download failed"; }
 full() { echo "write: No space left on device"; warn "unpack failed"; }
 odd() { echo "error: something else entirely"; warn "odd failed"; }
+enterprise() { echo "E: Failed to fetch https://enterprise.proxmox.com/debian/pve 401"; warn "update failed"; }
 plan "offline" 0 offline
 plan "full" 0 full
+plan "enterprise" 0 enterprise
 plan "odd" 0 odd
 STEPS
-  assert_output "3 problems"
+  assert_output "4 problems"
   assert_output "Could not resolve host: x.org"
   assert_output "likely cause: a network problem"
   assert_output "likely cause: the disk is full"
+  assert_output "likely cause: the Proxmox enterprise repository"
   assert_output "error: something else entirely"
   refute_output "unrelated"
-  [[ "$(grep -c 'likely cause' <<< "$OUTPUT")" -eq 2 ]] || fail "guessed at an unknown failure"
+  [[ "$(grep -c 'likely cause' <<< "$OUTPUT")" -eq 3 ]] || fail "guessed at an unknown failure"
   assert_output "full log: $TEST_DIR/state/dotfiles/dotup.log"
   grep -q "unrelated" "$TEST_DIR/state/dotfiles/dotup.log" || fail "log is incomplete"
 }
