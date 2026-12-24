@@ -1,0 +1,19 @@
+#!/bin/bash
+# Runs a command with system paths redirected into $FAKE_ROOT. Refuses any
+# absolute path outside it and the test's own directory, so no test can change
+# the machine it runs on.
+echo "sudo $*" >> "$CALLS"
+if [[ -f "$OVERRIDES/sudo" ]]; then
+  source "$OVERRIDES/sudo"
+fi
+
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    "$TEST_DIR"/*) ;;
+    /opt/*|/etc/*|/usr/local/*) arg="$FAKE_ROOT$arg" ;;
+    /*) echo "sudo stub: refusing path $arg" >&2; exit 99 ;;
+  esac
+  args+=("$arg")
+done
+exec "${args[@]}"

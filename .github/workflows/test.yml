@@ -1,0 +1,51 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # the suite, with stub tools
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'macOS'
+        run: brew install shellcheck
+      - run: tests/run.sh
+
+  # the real dotup, twice, then the suite again with the real nvim it installed
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: workstation
+          - os: macos-latest
+            platform: mac
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: tests/smoke.sh ${{ matrix.platform }}
+      - run: tests/run.sh
+
+  # Debian as root, the proxmox route in a container; snapd cannot run there
+  smoke-debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 30
+    steps:
+      - run: apt-get update && apt-get install -y git curl ca-certificates gnupg
+      - uses: actions/checkout@v7
+      - run: tests/smoke.sh proxmox newsboat
+        shell: bash

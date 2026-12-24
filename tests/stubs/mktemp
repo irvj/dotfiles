@@ -1,0 +1,6 @@
+#!/bin/bash
+# Keeps `mktemp -d` inside the test's directory; macOS ignores TMPDIR for it.
+if [[ "$*" == "-d" ]]; then
+  set -- -d "$TMPDIR/tmp.XXXXXX"
+fi
+exec /usr/bin/mktemp "$@"

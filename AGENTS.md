@@ -27,7 +27,7 @@ Liminal Salt visual theme and the current symlink-based installation model.
   as `/set` commands and the script that applies them through a headless
   WeeChat. It never holds IRC servers or credentials.
 - `nvim/` contains LazyVim overrides, the tracked Liminal Salt theme, and the
-  script `update.sh` runs to rebuild treesitter parsers.
+  scripts `update.sh` runs to sync plugins and rebuild treesitter parsers.
 - `claude/` contains the tracked Claude Code settings, Claude-only
   instructions, and Liminal Salt theme, and the script that places them into
   `~/.claude` on the `mac`, `workstation`, and `vps` routes.
@@ -35,6 +35,9 @@ Liminal Salt visual theme and the current symlink-based installation model.
   terminal client settings and the script that merges them into OpenCode's
   `cli.json`, and the external skill-sync script, which also installs into
   `~/.claude/skills` on the routes that get Claude Code.
+
+- `tests/` contains the test suite (`run.sh`), its stub tools, and the real
+  `dotup` run for CI (`smoke.sh`). `.github/workflows/` runs both.
 
 ## Change Rules
 
@@ -87,6 +90,6 @@ strictly optional and is not part of this repository's source of truth.
 
 ## Verification
 
-After shell changes, run `bash -n` on each changed shell script and exercise
-focused paths that do not require provisioning a real machine. Inspect
+After shell or nvim script changes, run `tests/run.sh`, which includes `bash -n`
+and ShellCheck. Add a test for each bug fixed or behavior changed. Inspect
 `git diff` and `git status`; preserve unrelated worktree changes.

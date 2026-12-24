@@ -13,6 +13,7 @@ set -eo pipefail
 
 DOTFILES="$HOME/.dotfiles"
 PLATFORM_FILE="$DOTFILES/.platform"
+LOCK="$DOTFILES/.update.lock"
 RESET_PLATFORM=false
 SKIP_PULL=false
 
@@ -84,6 +85,30 @@ claude_wanted() {
   esac
 }
 
+# --- lock ---
+
+# Allow one run at a time. The lock is a symlink whose target is the owner's
+# PID, so taking it and recording the owner are one atomic step. A lock whose
+# owner is gone, or whose PID now belongs to another program, is taken over.
+acquire_lock() {
+  local owner
+
+  if ! ln -s "$$" "$LOCK" 2>/dev/null; then
+    owner=$(readlink "$LOCK" || true)
+    # the PID survives the re-exec in pull_dotfiles, so the lock may be ours
+    if [[ "$owner" != "$$" ]]; then
+      if [[ -n "$owner" && "$(ps -p "$owner" -o command= 2>/dev/null)" == *update.sh* ]]; then
+        die "another dotup is already running (pid $owner)"
+      fi
+      rm -f "$LOCK"
+      ln -s "$$" "$LOCK" 2>/dev/null || die "could not lock $LOCK"
+    fi
+  fi
+  trap 'rm -f "$LOCK"' EXIT
+}
+
+acquire_lock
+
 # --- platform ---
 
 if [[ ! -f "$PLATFORM_FILE" ]] || $RESET_PLATFORM; then
@@ -117,13 +142,17 @@ esac
 
 # --- dotfiles ---
 
-# Pull this repo and report how many files changed.
+# Pull this repo and report how many files changed. Fast-forward only: a rebase
+# or merge that stops on a conflict would leave half-merged files for the steps
+# below to install. When the pull fails, the run continues with the checkout as
+# it is.
 pull_dotfiles() {
   local before after output changed count
 
   before=$(git -C "$DOTFILES" rev-parse HEAD)
-  if ! output=$(git -C "$DOTFILES" pull 2>&1); then
-    die "dotfiles pull failed" "$output"
+  if ! output=$(git -C "$DOTFILES" pull --no-rebase --ff-only 2>&1); then
+    warn "dotfiles pull failed, continuing with the current checkout" "$output"
+    return 0
   fi
   after=$(git -C "$DOTFILES" rev-parse HEAD)
 
@@ -241,25 +270,39 @@ init_linux() {
     APT_UPGRADE="full-upgrade"
   fi
 
-  # Interactive: apt's stderr stays on the terminal, so a debconf dialog can be
-  # answered. Unattended (Ansible): stderr joins the captured output so a
-  # failure keeps its reason, and every prompt takes its default, keeping
-  # locally modified config files. LC_ALL=C keeps apt's output in English for
-  # the greps.
-  APT_ENV=(LC_ALL=C)
-  APT_OPTS=()
-  if [[ -t 1 && -r /dev/tty ]]; then
-    APT_PROMPT_FD="/dev/tty"
-  else
-    APT_PROMPT_FD="/dev/stdout"
-    APT_ENV+=(DEBIAN_FRONTEND=noninteractive)
-    APT_OPTS+=(-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
-  fi
+  # apt never asks: every prompt takes its default, and locally modified
+  # config files are kept. Another process holding the dpkg lock, such as
+  # unattended-upgrades, is waited for. LC_ALL=C keeps apt's output in English
+  # for the greps.
+  APT_ENV=(LC_ALL=C DEBIAN_FRONTEND=noninteractive)
+  APT_OPTS=(
+    -o Dpkg::Options::=--force-confdef
+    -o Dpkg::Options::=--force-confold
+    -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT"
+  )
 }
 
-# Run apt-get with the settings from init_linux.
+# Seconds to wait for another process to release apt's locks.
+APT_LOCK_TIMEOUT=600
+
+# Run apt-get with the settings from init_linux, its stderr joined to stdout so
+# a captured failure keeps its reason.
 apt_get() {
-  $SUDO env "${APT_ENV[@]}" apt-get "${APT_OPTS[@]}" "$@" 2>"$APT_PROMPT_FD"
+  $SUDO env "${APT_ENV[@]}" apt-get "${APT_OPTS[@]}" "$@" 2>&1 < /dev/null
+}
+
+# Run `apt-get update`, retrying while another process holds the package list
+# lock, which DPkg::Lock::Timeout does not cover.
+apt_update() {
+  local output deadline=$((SECONDS + APT_LOCK_TIMEOUT))
+
+  while ! output=$(apt_get update); do
+    if [[ "$output" != *"Could not get lock"* ]] || ((SECONDS >= deadline)); then
+      printf '%s\n' "$output"
+      return 1
+    fi
+    sleep 5
+  done
 }
 
 # Add the Charm apt repo for glow before the one `apt-get update` below.
@@ -444,9 +487,9 @@ update_apt() {
     docker=true
   fi
 
-  # needrestart runs after every apt transaction and prints its scan progress
-  # on stderr, which reaches the terminal above. Keep it quiet. Restart mode
-  # is left alone: Ubuntu's apt hook already restarts services automatically,
+  # needrestart runs after every apt transaction and prints its scan progress,
+  # which would clutter the output shown on a failure. Keep it quiet. Restart
+  # mode is left alone: Ubuntu's apt hook already restarts services automatically,
   # and setting $nrconf{restart} would switch that Ubuntu mode off.
   if [[ -d /etc/needrestart ]]; then
     nr_conf="/etc/needrestart/conf.d/dotfiles.conf"
@@ -457,7 +500,7 @@ update_apt() {
     fi
   fi
 
-  if ! output=$(apt_get update && apt_get "$APT_UPGRADE" -y); then
+  if ! output=$(apt_update && apt_get "$APT_UPGRADE" -y); then
     die "system package update failed" "$output"
   fi
   if grep -q "^0 upgraded" <<< "$output"; then
@@ -535,6 +578,34 @@ update_newsboat_snap() {
 
 # --- release tools: linux ---
 
+# Swap an unpacked neovim release into /opt/nvim. The release is moved onto
+# the same filesystem first and the old one kept until the new one is in place,
+# so a failure at any point leaves a working neovim.
+install_nvim_release() {
+  local src="$1"
+
+  # a build that cannot run here (too old a glibc, say) must not replace one
+  # that does
+  "$src/bin/nvim" --version > /dev/null || return 1
+
+  $SUDO rm -rf /opt/nvim.new /opt/nvim.old || return 1
+  if ! $SUDO mv "$src" /opt/nvim.new; then
+    $SUDO rm -rf /opt/nvim.new
+    return 1
+  fi
+  if $SUDO test -e /opt/nvim; then
+    $SUDO mv /opt/nvim /opt/nvim.old || return 1
+  fi
+  if ! $SUDO mv /opt/nvim.new /opt/nvim; then
+    if $SUDO test -e /opt/nvim.old; then
+      $SUDO mv /opt/nvim.old /opt/nvim
+    fi
+    return 1
+  fi
+  $SUDO rm -rf /opt/nvim.old
+  $SUDO ln -sf /opt/nvim/bin/nvim /usr/local/bin/nvim
+}
+
 # Install or update neovim from its GitHub release into /opt/nvim.
 update_nvim() {
   local latest current dl
@@ -550,14 +621,10 @@ update_nvim() {
   fi
 
   info "neovim v$current → v$latest"
-  # replace /opt/nvim outright, since mv onto an existing directory would nest
-  # the new release inside it and keep the old binary
   dl=$(mktemp -d)
   if ! { fetch -fsSLo "$dl/nvim.tar.gz" "https://github.com/neovim/neovim/releases/latest/download/nvim-linux-${NVIM_ARCH}.tar.gz" &&
     tar xzf "$dl/nvim.tar.gz" -C "$dl" &&
-    $SUDO rm -rf /opt/nvim &&
-    $SUDO mv "$dl/nvim-linux-${NVIM_ARCH}" /opt/nvim &&
-    $SUDO ln -sf /opt/nvim/bin/nvim /usr/local/bin/nvim; }; then
+    install_nvim_release "$dl/nvim-linux-${NVIM_ARCH}"; }; then
     warn "neovim install failed"
   fi
   rm -rf "$dl"
@@ -608,9 +675,10 @@ update_starship() {
 }
 
 # Only the workstation route draws glyphs locally; servers render them through
-# the client terminal's font.
+# the client terminal's font. Unpacked outside the fonts directory and moved in
+# whole, so an interrupted download never looks installed.
 install_linux_font() {
-  local fonts="$HOME/.local/share/fonts"
+  local staged fonts="$HOME/.local/share/fonts"
 
   if [[ "$PLATFORM" != "workstation" ]]; then
     return 0
@@ -621,11 +689,14 @@ install_linux_font() {
 
   info "installing jetbrains mono nerd font..."
   mkdir -p "$fonts"
+  staged=$(mktemp -d "$HOME/.local/share/.jetbrains-mono.XXXXXX")
   if ! fetch -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz" | \
-    tar xJf - -C "$fonts"; then
+    tar xJf - -C "$staged" || ! mv "$staged" "$fonts/JetBrainsMonoNerdFont"; then
+    rm -rf "$staged"
     warn "jetbrains mono nerd font install failed"
     return 0
   fi
+  chmod 755 "$fonts/JetBrainsMonoNerdFont"
   if command -v fc-cache &>/dev/null; then
     fc-cache -f > /dev/null 2>&1 || true
   fi
@@ -907,7 +978,7 @@ update_zsh_plugins() {
 sync_lazyvim() {
   local output
 
-  if ! output=$(nvim --headless "+Lazy! sync" +qa 2>&1); then
+  if ! output=$(nvim --headless "+luafile $DOTFILES/nvim/sync-plugins.lua" +qa 2>&1 < /dev/null); then
     warn "lazyvim plugin sync failed" "$output"
     return 0
   fi
@@ -920,7 +991,7 @@ sync_lazyvim() {
 update_treesitter_parsers() {
   local output
 
-  if ! output=$(nvim --headless "+luafile $DOTFILES/nvim/update-parsers.lua" +qa 2>&1); then
+  if ! output=$(nvim --headless "+luafile $DOTFILES/nvim/update-parsers.lua" +qa 2>&1 < /dev/null); then
     warn "treesitter parser update failed" "$output"
     return 0
   fi

@@ -103,7 +103,13 @@ Run `dotup` from any shell. It brings the machine to the state its route declare
 5. **Plugins** — installs or updates the zsh plugins, then syncs LazyVim plugins against the neovim just installed and rebuilds any outdated treesitter parsers
 6. **Summary** — recommends a reboot when the Linux kernel or core libraries were updated, and lists any warnings
 
-Interactive Linux package-configuration prompts remain visible during `dotup`; routine package output stays suppressed. Run without a terminal (under Ansible, say), apt answers every prompt with its default and keeps locally modified config files.
+Linux package-configuration prompts never appear during `dotup`: apt answers each with its default and keeps locally modified config files. If another process such as unattended-upgrades holds apt's locks, `dotup` waits up to 10 minutes for it.
+
+Only one `dotup` runs at a time. If the dotfiles pull fails (offline, or local commits that have diverged), it warns and continues with the current checkout. A real file where a config link belongs, such as an existing `~/.zshrc`, is moved to a timestamped `.backup` beside it.
+
+## Tests
+
+`tests/run.sh` runs the suite: each test gets a temporary home with stub tools and no network, so it is safe on a machine in use. Pass part of a test's name to run only those. It needs bash, git, and jq; the lint and nvim tests are skipped where ShellCheck or nvim is missing. GitHub Actions runs it on every push, along with the real `dotup` on Ubuntu, Debian, and macOS (`tests/smoke.sh`, which refuses to run outside CI).
 
 Steps the environment cannot work without — the pull, the package manager, linking configs — stop the run. Everything else reports a warning and carries on. The exit status is `0` for a clean run, `1` when it stopped, and `2` when it finished with warnings.
 

@@ -1,0 +1,199 @@
+#!/bin/bash
+
+test_mac_clean_run_twice() {
+  setup_home mac
+  dotup; assert_status 0; assert_output "update complete"
+  dotup; assert_status 0; assert_output "update complete"
+  refute_called "sudo "
+}
+
+test_linux_clean_run_twice() {
+  setup_home workstation
+  mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerdFont"
+  dotup; assert_status 0; assert_output "update complete"
+  dotup; assert_status 0; assert_output "update complete"
+  refute_called "brew "
+}
+
+# --- pull ---
+
+test_pull_failure_continues() {
+  setup_home mac
+  git -C "$HOME/.dotfiles" remote set-url origin "$TEST_DIR/gone.git"
+  dotup
+  assert_status 2
+  assert_output "dotfiles pull failed, continuing"
+  assert_called "brew upgrade"
+}
+
+test_pull_with_uncommitted_edit() {
+  setup_home mac
+  git config --file "$GIT_CONFIG_GLOBAL" pull.rebase true
+  push_upstream README.md "upstream"
+  echo "# local" >> "$HOME/.dotfiles/zshrc"
+  dotup
+  assert_status 0
+  assert_output "dotfiles updated (1 files changed)"
+  grep -q "^# local$" "$HOME/.dotfiles/zshrc" || fail "local edit lost"
+}
+
+test_pull_conflict_leaves_checkout_intact() {
+  setup_home mac
+  git config --file "$GIT_CONFIG_GLOBAL" pull.rebase true
+  push_upstream zshrc "# upstream"
+  echo "# local" >> "$HOME/.dotfiles/zshrc"
+  git -C "$HOME/.dotfiles" commit -qam local
+  dotup
+  assert_status 2
+  assert_output "dotfiles pull failed, continuing"
+  ! grep -q '^<<<<<<<' "$HOME/.dotfiles/zshrc" || fail "conflict markers left behind"
+}
+
+test_reexec_after_update_sh_changes() {
+  setup_home mac
+  push_upstream update.sh "# changed"
+  dotup
+  assert_status 0
+  assert_output "dotfiles updated"
+  [[ "$(grep -c '^brew update' "$CALLS")" -eq 1 ]] || fail "steps did not run exactly once"
+  [[ ! -L "$HOME/.dotfiles/.update.lock" ]] || fail "lock left behind"
+}
+
+# --- lock ---
+
+test_second_run_is_refused() {
+  local pid tries=0
+  setup_home mac
+  # holds the first run at `brew update` until the test creates $TEST_DIR/go,
+  # for 20 seconds at most
+  stub brew <<'STUB'
+tries=0
+while [[ $1 == update && ! -e "$TEST_DIR/go" ]] && ((tries++ < 200)); do /bin/sleep 0.1; done
+STUB
+  "$HOME/.dotfiles/update.sh" > "$TEST_DIR/first" 2>&1 < /dev/null &
+  pid=$!
+  while ! grep -q '^brew update' "$CALLS"; do
+    ((tries++ < 200)) || fail "first run never started"
+    /bin/sleep 0.1
+  done
+  dotup
+  touch "$TEST_DIR/go"
+  assert_status 1
+  assert_output "already running (pid $pid)"
+  wait "$pid" || fail "first run failed: $(cat "$TEST_DIR/first")"
+  dotup
+  assert_status 0
+}
+
+test_stale_lock_is_taken_over() {
+  setup_home mac
+  # this test's own PID: alive, but not a dotup
+  ln -s "$$" "$HOME/.dotfiles/.update.lock"
+  dotup
+  assert_status 0
+  [[ ! -L "$HOME/.dotfiles/.update.lock" ]] || fail "lock left behind"
+}
+
+# --- apt ---
+
+test_apt_never_prompts() {
+  setup_home workstation
+  dotup
+  assert_called "DEBIAN_FRONTEND=noninteractive apt-get"
+  assert_called "--force-confold"
+  assert_called "DPkg::Lock::Timeout=600"
+}
+
+test_apt_update_waits_for_list_lock() {
+  setup_home workstation
+  mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerdFont"
+  stub apt-get <<'STUB'
+if [[ "${!#}" == update && "$(grep -c '^apt-get .*update$' "$CALLS")" -lt 3 ]]; then
+  echo "E: Could not get lock /var/lib/apt/lists/lock. It is held by process 1" >&2
+  exit 100
+fi
+echo "0 upgraded, 0 newly installed"
+STUB
+  dotup
+  assert_status 0
+  [[ "$(grep -c '^apt-get .*update$' "$CALLS")" -eq 3 ]] || fail "did not retry"
+}
+
+test_apt_update_failure_aborts_with_reason() {
+  setup_home workstation
+  stub apt-get <<< 'echo "E: The repository is not signed" >&2; exit 100'
+  dotup
+  assert_status 1
+  assert_output "The repository is not signed"
+  refute_called "sleep"
+}
+
+# --- release tools ---
+
+# Serve a neovim 2.0.0 release whose binary runs the given script line.
+serve_nvim_release() {
+  local arch=x86_64 dir
+  case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; esac
+  dir="$TEST_DIR/release/nvim-linux-$arch"
+  mkdir -p "$dir/bin"
+  printf '#!/bin/bash\n%s\n' "$1" > "$dir/bin/nvim"
+  chmod +x "$dir/bin/nvim"
+  tar czf "$TEST_DIR/nvim.tar.gz" -C "$TEST_DIR/release" "nvim-linux-$arch"
+  stub curl <<'STUB'
+case "$*" in
+  *neovim/neovim/releases/latest) echo "location: https://github.com/x/x/releases/tag/v2.0.0" ;;
+  *nvim-linux*) cp "$TEST_DIR/nvim.tar.gz" "$(sed 's/.*-fsSLo \([^ ]*\).*/\1/' <<< "$*")" ;;
+  *) exit 22 ;;
+esac
+STUB
+  mkdir -p "$FAKE_ROOT/opt/nvim/bin"
+  echo old > "$FAKE_ROOT/opt/nvim/bin/nvim"
+}
+
+test_nvim_release_replaces_old() {
+  setup_home workstation
+  serve_nvim_release 'echo "NVIM v2.0.0"'
+  dotup
+  refute_output "neovim install failed"
+  grep -q "v2.0.0" "$FAKE_ROOT/opt/nvim/bin/nvim" || fail "new release not installed"
+  [[ "$(ls "$FAKE_ROOT/opt")" == nvim ]] || fail "staging directories left behind"
+}
+
+test_nvim_kept_when_swap_fails() {
+  setup_home workstation
+  serve_nvim_release 'echo "NVIM v2.0.0"'
+  stub sudo <<< '[[ "$*" != "mv /opt/nvim.new /opt/nvim" ]] || exit 1'
+  dotup
+  assert_output "neovim install failed"
+  assert_called "sudo mv /opt/nvim.new /opt/nvim"
+  [[ "$(cat "$FAKE_ROOT/opt/nvim/bin/nvim")" == old ]] || fail "old neovim lost"
+}
+
+test_nvim_kept_when_release_cannot_run() {
+  setup_home workstation
+  serve_nvim_release 'exit 1'
+  dotup
+  assert_output "neovim install failed"
+  refute_called "sudo mv"
+  [[ "$(cat "$FAKE_ROOT/opt/nvim/bin/nvim")" == old ]] || fail "old neovim lost"
+}
+
+test_interrupted_font_is_retried() {
+  local fonts
+  setup_home workstation
+  fonts="$HOME/.local/share/fonts"
+  mkdir "$TEST_DIR/font"
+  head -c 200000 /dev/urandom > "$TEST_DIR/font/JetBrainsMonoNerdFont-Bold.ttf"
+  head -c 200000 /dev/urandom > "$TEST_DIR/font/JetBrainsMonoNerdFont-Regular.ttf"
+  tar cJf "$TEST_DIR/font.tar.xz" -C "$TEST_DIR/font" .
+
+  stub curl <<< '[[ "$*" == *nerd-fonts* ]] || exit 22; head -c 300000 "$TEST_DIR/font.tar.xz"; exit 18'
+  dotup
+  assert_output "nerd font install failed"
+  [[ -z "$(ls -A "$fonts")" ]] || fail "partial font left behind"
+
+  stub curl <<< '[[ "$*" == *nerd-fonts* ]] || exit 22; cat "$TEST_DIR/font.tar.xz"'
+  dotup
+  assert_output "nerd font installed"
+  [[ "$(ls "$fonts/JetBrainsMonoNerdFont" | wc -l)" -eq 2 ]] || fail "font incomplete"
+}

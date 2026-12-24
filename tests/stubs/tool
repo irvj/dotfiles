@@ -1,0 +1,31 @@
+#!/bin/bash
+# Stands in for every external tool dotup runs, linked under each tool's name.
+# Logs the call to $CALLS, then runs the test's override from $OVERRIDES/<name>
+# if there is one, or else answers as an installed, up-to-date tool would.
+name=$(basename "$0")
+echo "$name $*" >> "$CALLS"
+
+if [[ -f "$OVERRIDES/$name" ]]; then
+  source "$OVERRIDES/$name"
+  exit
+fi
+
+case "$name $*" in
+  "nvim --version") echo "NVIM v1.0.0" ;;
+  "lazygit --version") echo "commit=x, version=1.0.0, os=x" ;;
+  "starship --version") echo "starship 1.0.0" ;;
+  "claude --version") echo "1.0.0 (Claude Code)" ;;
+  "opencode --version") echo "1.0.0" ;;
+  "rustup component list --installed") echo "rust-analyzer-x" ;;
+  "snap list newsboat") printf 'Name Version Rev\nnewsboat 1.0 7\n' ;;
+  "dpkg --print-architecture") echo "amd64" ;;
+  "apt-get "*install*) echo "0 upgraded, 0 newly installed" ;;
+  "apt-get "*) echo "0 upgraded" ;;
+  "curl "*releases/latest) echo "location: https://github.com/x/x/releases/tag/v1.0.0" ;;
+  "curl "*dist-tags) echo '{"latest":"1.0.0"}' ;;
+  "curl "*raw.githubusercontent.com*" -o "*) echo "skill" > "${!#}" ;;
+  "curl "*gpg.key) echo "key" ;;
+  "curl "*) exit 22 ;;
+  "dpkg-query "*) exit 1 ;;
+esac
+exit 0

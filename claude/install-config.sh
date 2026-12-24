@@ -67,7 +67,7 @@ settings="$CLAUDE_DIR/settings.json"
 sources=()
 if [[ -e "$settings" ]]; then
   if ! jq empty "$settings" 2>/dev/null; then
-    echo "~/.claude/settings.json is not valid JSON; left unchanged" >&2
+    echo "$settings is not valid JSON; left unchanged" >&2
     exit 1
   fi
   sources+=("$settings")

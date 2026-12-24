@@ -3,14 +3,13 @@ set -e
 
 DOTFILES="$HOME/.dotfiles"
 
-# Link a tracked directory into place. `ln -sfn` onto a real directory would
-# create the link inside it instead, leaving the tracked config unused, so a
-# real directory is moved aside to a timestamped backup first. The notice goes
-# to stderr so it stays visible when update.sh discards stdout.
-link_dir() {
+# Link a tracked file or directory into place. A real file or directory already
+# there is the user's own, so it is moved aside to a timestamped backup first.
+# The notice goes to stderr so it stays visible when update.sh discards stdout.
+link_path() {
   local src="$1" dest="$2" backup
 
-  if [[ -d "$dest" && ! -L "$dest" ]]; then
+  if [[ -e "$dest" && ! -L "$dest" ]]; then
     backup="$dest.backup.$(date +%Y%m%d%H%M%S)"
     mv "$dest" "$backup"
     echo "moved existing $dest to $backup" >&2
@@ -24,8 +23,9 @@ prune_dangling() {
   local dir="$1" link
 
   for link in "$dir"/*; do
-    [[ -L "$link" && ! -e "$link" ]] || continue
-    [[ "$(readlink "$link")" == "$DOTFILES/"* ]] && rm -f "$link"
+    if [[ -L "$link" && ! -e "$link" && "$(readlink "$link")" == "$DOTFILES/"* ]]; then
+      rm -f "$link"
+    fi
   done
 }
 
@@ -38,7 +38,7 @@ link_files() {
   mkdir -p "$dest"
   for f in "$@"; do
     [[ -e "$f" ]] || continue
-    ln -sf "$f" "$dest/$(basename "$f")"
+    link_path "$f" "$dest/$(basename "$f")"
   done
   prune_dangling "$dest"
 }
@@ -49,15 +49,15 @@ mkdir -p "$HOME/.config"
 
 # --- symlink configs ---
 
-ln -sf "$DOTFILES/zshrc" "$HOME/.zshrc"
-ln -sf "$DOTFILES/tmux.conf" "$HOME/.tmux.conf"
-ln -sf "$DOTFILES/gitconfig" "$HOME/.gitconfig"
-ln -sf "$DOTFILES/starship.toml" "$HOME/.config/starship.toml"
-link_dir "$DOTFILES/ghostty" "$HOME/.config/ghostty"
+link_path "$DOTFILES/zshrc" "$HOME/.zshrc"
+link_path "$DOTFILES/tmux.conf" "$HOME/.tmux.conf"
+link_path "$DOTFILES/gitconfig" "$HOME/.gitconfig"
+link_path "$DOTFILES/starship.toml" "$HOME/.config/starship.toml"
+link_path "$DOTFILES/ghostty" "$HOME/.config/ghostty"
 if [[ -d "$HOME/.config/opencode" && ! -L "$HOME/.config/opencode" ]]; then
   # Preserve an existing OpenCode config directory and link only managed files.
-  ln -sf "$DOTFILES/opencode/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
-  ln -sf "$DOTFILES/opencode/opencode.json" "$HOME/.config/opencode/opencode.json"
+  link_path "$DOTFILES/opencode/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
+  link_path "$DOTFILES/opencode/opencode.json" "$HOME/.config/opencode/opencode.json"
   link_files "$HOME/.config/opencode/themes" "$DOTFILES/opencode/themes/"*.json
   prune_dangling "$HOME/.config/opencode"
 else
@@ -79,8 +79,8 @@ fi
 link_files "$HOME/.config/nvim/colors" "$DOTFILES/nvim/colors/"*.lua
 
 mkdir -p "$HOME/.config/nvim/lua"
-link_dir "$DOTFILES/nvim/lua/liminal-salt" "$HOME/.config/nvim/lua/liminal-salt"
-ln -sf "$DOTFILES/nvim/markdownlint-cli2.yaml" "$HOME/.config/nvim/markdownlint-cli2.yaml"
+link_path "$DOTFILES/nvim/lua/liminal-salt" "$HOME/.config/nvim/lua/liminal-salt"
+link_path "$DOTFILES/nvim/markdownlint-cli2.yaml" "$HOME/.config/nvim/markdownlint-cli2.yaml"
 
 link_files "$HOME/.config/nvim/lua/lualine/themes" "$DOTFILES/nvim/lua/lualine/themes/"*.lua
 link_files "$HOME/.config/nvim/lua/plugins" "$DOTFILES/nvim/lua/plugins/"*.lua
