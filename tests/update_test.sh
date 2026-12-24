@@ -128,6 +128,29 @@ test_apt_update_failure_aborts_with_reason() {
   refute_called "sleep"
 }
 
+# --- snap ---
+
+test_newsboat_skipped_without_snapd() {
+  setup_home workstation
+  mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerdFont"
+  rm "$FAKE_ROOT/run/snapd.socket"
+  stub snap <<< 'exit 1'
+  dotup
+  assert_status 0
+  assert_output "snapd is not running here, skipping newsboat"
+  assert_called "systemctl enable --now snapd.socket"
+  refute_called "snap wait"
+  refute_called "snap install"
+}
+
+test_newsboat_install_bounds_the_seed_wait() {
+  setup_home workstation
+  stub snap <<< '[[ "$1" != wait ]]'
+  dotup
+  assert_called "timeout 300 snap wait system seed.loaded"
+  assert_output "newsboat installed"
+}
+
 # --- release tools ---
 
 # Serve a neovim 2.0.0 release whose binary runs the given script line.

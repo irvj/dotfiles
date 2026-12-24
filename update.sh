@@ -545,11 +545,20 @@ update_newsboat_snap() {
     return 0
   fi
 
-  if [[ -z "$(snap_version newsboat)" ]]; then
-    # snapd may have been installed by the apt step just above, so its socket
-    # may not be up yet; start it and wait for seeding rather than racing it.
+  # snapd may have been installed by the apt step just above, so its socket may
+  # not be up yet. Without systemd (some containers, WSL) it never will be, and
+  # `snap wait` would wait for it forever.
+  if ! $SUDO test -e /run/snapd.socket; then
     $SUDO systemctl enable --now snapd.socket > /dev/null 2>&1 || true
-    $SUDO snap wait system seed.loaded > /dev/null 2>&1 || true
+    if ! $SUDO test -e /run/snapd.socket; then
+      info "snapd is not running here, skipping newsboat"
+      return 0
+    fi
+  fi
+
+  if [[ -z "$(snap_version newsboat)" ]]; then
+    # a new snapd seeds itself first; wait for that rather than racing it
+    $SUDO timeout 300 snap wait system seed.loaded > /dev/null 2>&1 || true
     if output=$($SUDO snap install newsboat 2>&1); then
       success "newsboat installed"
     elif grep -q "does not fully support snapd" <<< "$output"; then

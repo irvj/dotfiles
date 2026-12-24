@@ -11,7 +11,7 @@ args=()
 for arg in "$@"; do
   case "$arg" in
     "$TEST_DIR"/*) ;;
-    /opt/*|/etc/*|/usr/local/*) arg="$FAKE_ROOT$arg" ;;
+    /opt/*|/etc/*|/run/*|/usr/local/*) arg="$FAKE_ROOT$arg" ;;
     /*) echo "sudo stub: refusing path $arg" >&2; exit 99 ;;
   esac
   args+=("$arg")

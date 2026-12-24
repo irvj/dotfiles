@@ -2,7 +2,7 @@
 # Test helpers: an isolated home per test, stub tools, and assertions.
 
 STUBBED_TOOLS=(brew nvim lazygit starship claude opencode rustup curl snap
-  weechat-headless apt-get dpkg dpkg-query docker systemctl usermod gpg sleep)
+  weechat-headless apt-get dpkg dpkg-query docker systemctl usermod gpg sleep timeout)
 
 # Create the fixtures every test copies: this working tree as a git remote, and
 # local stand-ins for the GitHub repositories the scripts clone.
@@ -44,7 +44,8 @@ setup_home() {
   unset DOTFILES DOTFILES_PRIVATE_DIR WEECHAT_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 
   mkdir -p "$HOME/.local/bin" "$OVERRIDES" "$TMPDIR" "$FAKE_ROOT/opt" \
-    "$FAKE_ROOT/usr/local/bin" "$FAKE_ROOT/etc/apt/sources.list.d"
+    "$FAKE_ROOT/usr/local/bin" "$FAKE_ROOT/etc/apt/sources.list.d" "$FAKE_ROOT/run"
+  : > "$FAKE_ROOT/run/snapd.socket"
   : > "$CALLS"
   for tool in "${STUBBED_TOOLS[@]}"; do
     ln -s "$REPO/tests/stubs/tool" "$HOME/.local/bin/$tool"

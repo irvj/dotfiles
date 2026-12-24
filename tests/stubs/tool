@@ -27,5 +27,6 @@ case "$name $*" in
   "curl "*gpg.key) echo "key" ;;
   "curl "*) exit 22 ;;
   "dpkg-query "*) exit 1 ;;
+  "timeout "*) shift; "$@"; exit ;;
 esac
 exit 0

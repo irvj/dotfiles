@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
 
+# a newer push replaces the run in progress
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -39,7 +44,7 @@ jobs:
       - run: tests/smoke.sh ${{ matrix.platform }}
       - run: tests/run.sh
 
-  # Debian as root, the proxmox route in a container; snapd cannot run there
+  # Debian as root, the proxmox route in a container, where snapd cannot run
   smoke-debian:
     runs-on: ubuntu-24.04
     container: debian:13
@@ -47,5 +52,5 @@ jobs:
     steps:
       - run: apt-get update && apt-get install -y git curl ca-certificates gnupg
       - uses: actions/checkout@v7
-      - run: tests/smoke.sh proxmox newsboat
+      - run: tests/smoke.sh proxmox
         shell: bash
