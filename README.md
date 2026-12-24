@@ -100,7 +100,7 @@ Run `dotup` from any shell. It brings the machine to the state its route declare
 2. **Packages** — upgrades all system packages (Homebrew or apt) and installs any missing ones declared in [`lib/common.sh`](lib/common.sh), so the declared set is always complete. On Linux this is one `apt-get update`, one upgrade, and one install
 3. **Tools** — installs or updates neovim, lazygit, starship, OpenCode, Claude Code, rust, and the Nerd Font where the route has them (arch-aware: x86_64 or arm64 where applicable). On Linux, newsboat's snap is installed if absent and refreshed; snapd already refreshes snaps on its own schedule, so `dotup` just pulls that forward. On mac, neovim, lazygit, starship, newsboat, and WeeChat ride along with the Homebrew upgrade
 4. **Configs** — re-runs `install.sh` (re-symlinks everything and prunes links to removed files), syncs the optional private extension, places the newsboat, OpenCode, and Claude Code configs, applies the WeeChat settings, and fetches the agent skills
-5. **Plugins** — installs or updates the zsh plugins, then syncs LazyVim plugins against the neovim just installed
+5. **Plugins** — installs or updates the zsh plugins, then syncs LazyVim plugins against the neovim just installed and rebuilds any outdated treesitter parsers
 6. **Summary** — recommends a reboot when the Linux kernel or core libraries were updated, and lists any warnings
 
 Interactive Linux package-configuration prompts remain visible during `dotup`; routine package output stays suppressed. Run without a terminal (under Ansible, say), apt answers every prompt with its default and keeps locally modified config files.

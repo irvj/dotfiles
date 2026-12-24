@@ -26,7 +26,8 @@ Liminal Salt visual theme and the current symlink-based installation model.
 - `weechat/` contains the tracked WeeChat settings (the Liminal Salt colors)
   as `/set` commands and the script that applies them through a headless
   WeeChat. It never holds IRC servers or credentials.
-- `nvim/` contains LazyVim overrides and the tracked Liminal Salt theme.
+- `nvim/` contains LazyVim overrides, the tracked Liminal Salt theme, and the
+  script `update.sh` runs to rebuild treesitter parsers.
 - `claude/` contains the tracked Claude Code settings, Claude-only
   instructions, and Liminal Salt theme, and the script that places them into
   `~/.claude` on the `mac`, `workstation`, and `vps` routes.

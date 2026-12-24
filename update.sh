@@ -914,6 +914,19 @@ sync_lazyvim() {
   success "lazyvim plugins synced"
 }
 
+# Bring the treesitter parsers in line with the queries of the nvim-treesitter
+# just synced; a mismatch breaks highlighting. Checked on every run, so an
+# interrupted or failed build is repaired by the next one.
+update_treesitter_parsers() {
+  local output
+
+  if ! output=$(nvim --headless "+luafile $DOTFILES/nvim/update-parsers.lua" +qa 2>&1); then
+    warn "treesitter parser update failed" "$output"
+    return 0
+  fi
+  success "treesitter parsers up to date"
+}
+
 # --- summary ---
 
 # Report a pending reboot and any warnings; exit 2 when there were warnings.
@@ -988,5 +1001,6 @@ update_skills
 # plugins
 update_zsh_plugins
 sync_lazyvim
+update_treesitter_parsers
 
 finish
