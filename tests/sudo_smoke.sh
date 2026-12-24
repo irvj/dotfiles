@@ -14,6 +14,7 @@ WORK=$(mktemp -d)
 PROMPT="[sudo] password for tester:"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
+trap 'echo "FAIL: line $LINENO: $BASH_COMMAND" >&2' ERR
 
 # Run a command as the user in its own terminal, typing a password at each
 # prompt. Prints the final screen and returns the command's status.
@@ -35,7 +36,7 @@ usermod -aG sudo tester
 # a login that expires within 90 seconds, so only refreshing keeps it alive
 echo 'Defaults:tester timestamp_timeout=1.5' > /etc/sudoers.d/tester
 chmod 0440 /etc/sudoers.d/tester
-visudo -c -q
+visudo -c -f /etc/sudoers.d/tester
 
 cp -R "$REPO" /home/tester/.dotfiles
 echo workstation > /home/tester/.dotfiles/.platform
