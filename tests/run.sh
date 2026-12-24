@@ -58,7 +58,7 @@ if [[ -z "$tests" ]]; then
   echo "no tests match '${1:-}'"
   exit 1
 fi
-tr '\n' '\0' <<< "$tests" | xargs -0 -n1 -P "${TEST_JOBS:-6}" "$REPO/tests/run.sh" --one
+tr '\n' '\0' <<< "$tests" | xargs -0 -n1 -P "${TEST_JOBS:-$(getconf _NPROCESSORS_ONLN)}" "$REPO/tests/run.sh" --one
 
 count() { find "$WORK" -maxdepth 1 -name "*.$1" | wc -l | tr -d ' '; }
 total=$(grep -c . <<< "$tests")

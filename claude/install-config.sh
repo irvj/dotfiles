@@ -4,6 +4,7 @@ set -eo pipefail
 DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
 PRIVATE_DIR="${DOTFILES_PRIVATE_DIR:-$HOME/.local/share/opencode/private}"
 CLAUDE_DIR="$HOME/.claude"
+source "$DOTFILES/lib/json.sh"
 
 # Places the tracked Claude Code configuration in ~/.claude as real files, not
 # links: Claude Code writes to settings.json and theme files itself, and Cowork
@@ -58,39 +59,14 @@ done
 
 # --- settings.json ---
 
-# Merge order, later winning: the existing file, the tracked keys, then
-# anything the optional private layer provides, so keys Claude Code set locally
-# survive and a key removed from the repo stays where it already is. jq's `*`
-# merges objects key by key at every depth; any other value, arrays included,
-# is replaced whole by the later file.
-settings="$CLAUDE_DIR/settings.json"
-sources=()
-if [[ -e "$settings" ]]; then
-  if ! jq empty "$settings" 2>/dev/null; then
-    echo "$settings is not valid JSON; left unchanged" >&2
-    exit 1
-  fi
-  sources+=("$settings")
-fi
-sources+=("$DOTFILES/claude/settings.json")
+# the tracked keys, then anything the optional private layer provides
+sources=("$DOTFILES/claude/settings.json")
 if [[ -f "$PRIVATE_DIR/claude/settings.json" ]]; then
   sources+=("$PRIVATE_DIR/claude/settings.json")
 fi
-
-merged=$(jq -s 'reduce .[] as $s ({}; . * $s)' "${sources[@]}")
-
-# Compared as data rather than text, so formatting alone never rewrites the
-# file; nothing is created while there is nothing to put in it.
-if [[ -e "$settings" ]]; then
-  if [[ "$(jq -S . "$settings")" != "$(jq -S . <<< "$merged")" ]]; then
-    staged=$(mktemp "$CLAUDE_DIR/.settings.json.XXXXXX")
-    printf '%s\n' "$merged" > "$staged"
-    install_staged "$staged" "$settings"
-  fi
-elif [[ "$merged" != "{}" ]]; then
-  staged=$(mktemp "$CLAUDE_DIR/.settings.json.XXXXXX")
-  printf '%s\n' "$merged" > "$staged"
-  install_staged "$staged" "$settings"
+merge_json "$CLAUDE_DIR/settings.json" "${sources[@]}"
+if $MERGED; then
+  CHANGED+=("settings.json")
 fi
 
 if [[ ${#CHANGED[@]} -gt 0 ]]; then

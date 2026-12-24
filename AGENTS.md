@@ -14,7 +14,7 @@ Liminal Salt visual theme and the current symlink-based installation model.
 - `update.sh` (`dotup`) converges a machine on its platform's declared state:
   it pulls this repository, upgrades and installs packages, installs or
   updates tools, reinstalls links, and updates plugins. Install logic lives
-  here rather than in `setup.sh`, so every step must also work on a machine
+  here and in the `lib/` files it sources rather than in `setup.sh`, so every step must also work on a machine
   that has none of it yet. Essential steps abort (exit 1); optional ones warn
   and continue (exit 2). No step may wait for input.
 - `sync-private.sh` syncs the optional private extension and materializes
@@ -23,6 +23,9 @@ Liminal Salt visual theme and the current symlink-based installation model.
   background with no input, a time limit, and its output logged, and draws the
   progress and summary. Steps report through `success`, `changed`, `note`,
   `warn`, and `die`, and run commands through `run`.
+- `lib/mac.sh`, `lib/linux.sh`, `lib/tools.sh`, `lib/configs.sh`, and
+  `lib/plugins.sh` define those steps by topic. `lib/json.sh` merges tracked
+  settings into JSON files their applications also write to.
 - `lib/common.sh` is the single source of truth for apt, Homebrew, and zsh
   plugin lists, plus Linux release-architecture detection.
 - `newsboat/` contains the tracked Liminal Salt newsboat configuration and the

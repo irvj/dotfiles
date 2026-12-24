@@ -1,6 +1,6 @@
 #!/bin/bash
 # Shared package lists and helpers, sourced by update.sh (dotup), which
-# setup.sh also runs to finish provisioning. Single source of truth: add a
+# setup.sh also runs to finish provisioning, and by the skill-sync script. Single source of truth: add a
 # package here and both a fresh setup and a `dotup` on existing machines pick
 # it up.
 
@@ -92,8 +92,8 @@ ZSH_PLUGINS=(
 
 # curl that gives up on a stalled transfer instead of hanging: no connection
 # within 15s, or under 1 KB/s for 30s. A fixed --max-time would cut off a large
-# download on a slow link. setup.sh and opencode/update-skills.sh pass the same
-# flags directly, since they do not source this file.
+# download on a slow link. setup.sh has its own copy, since it runs before this
+# repo is cloned.
 fetch() {
   curl --connect-timeout 15 --speed-limit 1024 --speed-time 30 "$@"
 }

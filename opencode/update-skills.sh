@@ -5,6 +5,8 @@ set -e
 # as an argument, or into OpenCode's when there are none. Only the
 # frontend-design folder in each is managed; other skills are left alone.
 
+source "${DOTFILES:-$HOME/.dotfiles}/lib/common.sh"
+
 if [[ $# -eq 0 ]]; then
   set -- "$HOME/.local/share/opencode/skills"
 fi
@@ -13,13 +15,9 @@ RAW_BASE="https://raw.githubusercontent.com/anthropics/skills/main/skills/fronte
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# give up on a stalled transfer rather than hang dotup (see fetch in
-# lib/common.sh)
-CURL_OPTS=(--connect-timeout 15 --speed-limit 1024 --speed-time 30)
-
 mkdir -p "$TMP_DIR/frontend-design"
-curl "${CURL_OPTS[@]}" -fsSL "$RAW_BASE/SKILL.md" -o "$TMP_DIR/frontend-design/SKILL.md"
-curl "${CURL_OPTS[@]}" -fsSL "$RAW_BASE/LICENSE.txt" -o "$TMP_DIR/frontend-design/LICENSE.txt"
+fetch -fsSL "$RAW_BASE/SKILL.md" -o "$TMP_DIR/frontend-design/SKILL.md"
+fetch -fsSL "$RAW_BASE/LICENSE.txt" -o "$TMP_DIR/frontend-design/LICENSE.txt"
 
 changed=false
 for skills_dir in "$@"; do

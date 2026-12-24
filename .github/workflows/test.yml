@@ -13,18 +13,13 @@ permissions:
   contents: read
 
 jobs:
-  # the suite, with stub tools
+  # the suite, with stub tools. On macOS only the smoke job runs it, since Mac
+  # runners are scarce and can take many minutes to be assigned
   unit:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - if: runner.os == 'macOS'
-        run: brew install shellcheck
       - run: tests/run.sh
 
   # the real dotup, twice, then the suite again with the real nvim it installed
@@ -57,7 +52,8 @@ jobs:
           brew list --formula | xargs brew uninstall --force --ignore-dependencies --quiet
           brew list --cask | xargs brew uninstall --cask --force --quiet || true
       - run: tests/smoke.sh ${{ matrix.platform }}
-      - run: tests/run.sh
+      - if: always()
+        run: tests/run.sh
 
   # Debian as root, the proxmox route in a container, where snapd cannot run
   smoke-debian:

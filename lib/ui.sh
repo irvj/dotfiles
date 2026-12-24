@@ -283,10 +283,14 @@ run_step() {
     if $LIVE; then
       draw "$label" $((SECONDS - began)) "$tick" "$index"
     fi
-    tick=$((tick + 1))
     keep_sudo
-    # `command -p` for the system's own sleep
-    command -p sleep 0.1
+    # check often at first, so a quick step does not cost a whole tick
+    if ((tick < 10)); then
+      command -p sleep 0.02
+    else
+      command -p sleep 0.1
+    fi
+    tick=$((tick + 1))
   done
   wait "$STEP_PID" 2>/dev/null || status=$?
   STEP_PID=""
