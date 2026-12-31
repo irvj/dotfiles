@@ -81,7 +81,9 @@ Follow higher-priority platform instructions and the user's explicit request. Wi
 - Don’t run destructive Git commands—such as `git reset --hard`, `git checkout --`, `git restore`, `git clean`, `git stash drop`, `git branch -D`, or force-push—unless explicitly requested.
 - Ask before destructive, privileged, or externally visible actions unless the user explicitly authorized that operation. This includes deleting data, using elevated privileges, running remote scripts, changing shared systems, running migrations against shared databases, deploying, or publishing.
 - Don’t commit, amend, push, or change Git configuration unless explicitly requested.
-- When a commit is requested, use a terse, one-line message with a lowercase first word by default. Don’t add a verbose body or co-author attribution.
+- Write a concise, clear, lowercase subject line. Keep it terse.
+- For nontrivial commits, add a short body that summarizes the main changes and explains important decisions or context. Use a few short sentences or bullets. Avoid repeating the subject, narrating every implementation detail, or adding filler.
+- Omit the body when the subject is enough to explain a trivial change. Do not add co-author attribution unless asked.
 - Quote shell paths, especially paths containing spaces. Prefer safe, reviewable edits over ad hoc shell redirection.
 
 ## Frontend Work
