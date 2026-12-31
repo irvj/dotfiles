@@ -185,6 +185,39 @@ docks() {
   echo ""
 }
 
+# Show commands for encrypted archives.
+archives() {
+  cat <<'EOF'
+## Encrypt a folder
+Asks for the passphrase twice. Leave it blank to have age generate one.
+tar -cz myfolder | age -p -o myfolder.tar.gz.age
+
+## List the contents without extracting (also tests the archive)
+age -d myfolder.tar.gz.age | tar -tz
+
+## Decrypt and extract into the current directory
+age -d myfolder.tar.gz.age | tar -xz
+
+## Change the passphrase
+age -d myfolder.tar.gz.age > myfolder.tar.gz
+age -p -o myfolder-new.tar.gz.age myfolder.tar.gz
+
+# Check that the new archive opens before deleting anything
+age -d myfolder-new.tar.gz.age | tar -tz
+rm myfolder.tar.gz myfolder.tar.gz.age
+
+## Key pair instead of a passphrase (for automated backups)
+# Create the key file once; this also prints the public key (age1...)
+age-keygen -o key.txt
+
+# Encrypt with the public key
+tar -cz myfolder | age -r age1yourpublickey -o myfolder.tar.gz.age
+
+# Decrypt with the key file
+age -d -i key.txt myfolder.tar.gz.age | tar -xz
+EOF
+}
+
 # --- editor ---
 
 export EDITOR=nvim

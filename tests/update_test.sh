@@ -48,6 +48,12 @@ test_claude_code_is_not_installed_when_missing() {
 
 # --- pull ---
 
+test_age_is_declared_for_mac_and_linux() {
+  source "$REPO/lib/common.sh"
+  [[ " ${APT_PACKAGES[*]} " == *" age "* ]] || fail "age is missing from APT_PACKAGES"
+  [[ " ${BREW_PACKAGES[*]} " == *" age "* ]] || fail "age is missing from BREW_PACKAGES"
+}
+
 test_pull_failure_continues() {
   setup_home mac
   git -C "$HOME/.dotfiles" remote set-url origin "$TEST_DIR/gone.git"

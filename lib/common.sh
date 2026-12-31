@@ -24,6 +24,7 @@ APT_PACKAGES=(
   fontconfig
   fzf
   jq
+  age
   python3-venv
   python3-pip
   xsel
@@ -76,6 +77,7 @@ BREW_PACKAGES=(
   fd
   fzf
   jq
+  age
   neovim
   lazygit
   starship
