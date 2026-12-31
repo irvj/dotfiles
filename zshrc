@@ -187,35 +187,36 @@ docks() {
 
 # Show commands for encrypted archives.
 archives() {
-  cat <<'EOF'
-## Encrypt a folder
-Asks for the passphrase twice. Leave it blank to have age generate one.
-tar -cz myfolder | age -p -o myfolder.tar.gz.age
+  local bold='\033[1m' dim='\033[2m' cyan='\033[36m' reset='\033[0m'
 
-## List the contents without extracting (also tests the archive)
-age -d myfolder.tar.gz.age | tar -tz
+  printf '\n%b\n' "${bold}Encrypted Archive Commands${reset}"
+  printf '%b\n' "${dim}────────────────────────────────────────${reset}"
 
-## Decrypt and extract into the current directory
-age -d myfolder.tar.gz.age | tar -xz
+  printf '\n%b\n' "${bold}Encrypt a folder${reset}"
+  printf '  %b\n' "${dim}Prompts twice for a passphrase. Leave it blank to have age generate one.${reset}"
+  printf '  %b\n' "${cyan}tar -cz myfolder | age -p -o myfolder.tar.gz.age${reset}"
 
-## Change the passphrase
-age -d myfolder.tar.gz.age > myfolder.tar.gz
-age -p -o myfolder-new.tar.gz.age myfolder.tar.gz
+  printf '\n%b\n' "${bold}List contents without extracting (also tests the archive)${reset}"
+  printf '  %b\n' "${cyan}age -d myfolder.tar.gz.age | tar -tz${reset}"
 
-# Check that the new archive opens before deleting anything
-age -d myfolder-new.tar.gz.age | tar -tz
-rm myfolder.tar.gz myfolder.tar.gz.age
+  printf '\n%b\n' "${bold}Decrypt and extract into the current directory${reset}"
+  printf '  %b\n' "${cyan}age -d myfolder.tar.gz.age | tar -xz${reset}"
 
-## Key pair instead of a passphrase (for automated backups)
-# Create the key file once; this also prints the public key (age1...)
-age-keygen -o key.txt
+  printf '\n%b\n' "${bold}Change the passphrase${reset}"
+  printf '  %b\n' "${cyan}age -d myfolder.tar.gz.age > myfolder.tar.gz${reset}"
+  printf '  %b\n' "${cyan}age -p -o myfolder-new.tar.gz.age myfolder.tar.gz${reset}"
+  printf '  %b\n' "${dim}Check that the new archive opens before deleting anything:${reset}"
+  printf '  %b\n' "${cyan}age -d myfolder-new.tar.gz.age | tar -tz${reset}"
+  printf '  %b\n' "${cyan}rm myfolder.tar.gz myfolder.tar.gz.age${reset}"
 
-# Encrypt with the public key
-tar -cz myfolder | age -r age1yourpublickey -o myfolder.tar.gz.age
-
-# Decrypt with the key file
-age -d -i key.txt myfolder.tar.gz.age | tar -xz
-EOF
+  printf '\n%b\n' "${bold}Use a key pair for automated backups${reset}"
+  printf '  %b\n' "${dim}Create a key file once. This also prints the public key (age1...).${reset}"
+  printf '  %b\n' "${cyan}age-keygen -o key.txt${reset}"
+  printf '  %b\n' "${dim}Encrypt with the public key:${reset}"
+  printf '  %b\n' "${cyan}tar -cz myfolder | age -r age1yourpublickey -o myfolder.tar.gz.age${reset}"
+  printf '  %b\n' "${dim}Decrypt with the key file:${reset}"
+  printf '  %b\n' "${cyan}age -d -i key.txt myfolder.tar.gz.age | tar -xz${reset}"
+  printf '\n'
 }
 
 # --- editor ---
