@@ -3,7 +3,9 @@
 test_mac_clean_run_twice() {
   setup_home mac
   dotup; assert_status 0; assert_output "steps finished in"
+  refute_called "claude "
   dotup; assert_status 0; assert_output "steps finished in"
+  refute_called "claude "
   refute_called "sudo "
 }
 
@@ -29,8 +31,19 @@ test_linux_clean_run_twice() {
   setup_home workstation
   mkdir -p "$HOME/.local/share/fonts/JetBrainsMonoNerdFont"
   dotup; assert_status 0; assert_output "steps finished in"
+  refute_called "claude "
   dotup; assert_status 0; assert_output "steps finished in"
+  refute_called "claude "
   refute_called "brew "
+}
+
+test_claude_code_is_not_installed_when_missing() {
+  setup_home mac
+  rm "$HOME/.local/bin/claude"
+  dotup
+  assert_status 0
+  refute_called "claude.ai/install.sh"
+  refute_called "claude "
 }
 
 # --- pull ---

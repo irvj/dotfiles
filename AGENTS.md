@@ -36,11 +36,12 @@ Liminal Salt visual theme and the current symlink-based installation model.
   scripts `update.sh` runs to sync plugins and rebuild treesitter parsers.
 - `claude/` contains the tracked Claude Code settings, Claude-only
   instructions, and Liminal Salt theme, and the script that places them into
-  `~/.claude` on the `mac`, `workstation`, and `vps` routes.
+  `~/.claude` on the `mac`, `workstation`, and `vps` routes. Claude Code itself
+  is not installed or updated by setup or `dotup`.
 - `opencode/` contains the public OpenCode configuration, theme, instructions,
   terminal client settings and the script that merges them into OpenCode's
   `cli.json`, and the external skill-sync script, which also installs into
-  `~/.claude/skills` on the routes that get Claude Code.
+  `~/.claude/skills` on the `mac`, `workstation`, and `vps` routes.
 
 - `tests/` contains the test suite (`run.sh`), its stub tools, and the real
   `dotup` (`smoke.sh`, and `sudo_smoke.sh` with a password prompt) and `vps`

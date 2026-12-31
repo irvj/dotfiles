@@ -187,16 +187,13 @@ else
   fi
 fi
 plan "opencode" 900 update_opencode
-if claude_wanted; then
-  plan "claude code" 900 update_claude
-fi
 plan "rust" 1800 update_rust
 
 # configs
 plan "config links" 300 link_configs
 plan "newsboat config" 60 install_newsboat_config
 plan "opencode config" 60 install_opencode_config
-if claude_wanted; then
+if claude_config_wanted; then
   plan "claude config" 60 install_claude_config
 fi
 plan "weechat config" 120 install_weechat_config

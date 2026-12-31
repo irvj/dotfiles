@@ -43,7 +43,7 @@ install_weechat_config() {
 update_skills() {
   local skills_dirs=("$HOME/.local/share/opencode/skills")
 
-  if claude_wanted; then
+  if claude_config_wanted; then
     skills_dirs+=("$HOME/.claude/skills")
   fi
   run_script "skill update failed" "$DOTFILES/opencode/update-skills.sh" "${skills_dirs[@]}"

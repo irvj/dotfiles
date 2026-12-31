@@ -8,12 +8,11 @@
 nvim_version()     { nvim --version 2>/dev/null | sed -n '1s/^NVIM v//p' | grep . || echo "none"; }
 lazygit_version()  { lazygit --version 2>/dev/null | sed -n 's/.*, version=\([^,]*\).*/\1/p' | grep . || echo "none"; }
 starship_version() { starship --version 2>/dev/null | sed -n '1s/^starship //p' | grep . || echo "none"; }
-claude_version()   { claude --version 2>/dev/null | sed -n '1s/ .*//p' | grep . || echo "none"; }
 opencode_version() { opencode --version 2>/dev/null | sed -n '1s/^[^0-9]*//p' | grep . || echo "none"; }
 
-# Claude Code, and its config, go on the routes you work from directly: mac,
+# Claude Code config and skills go on the routes you work from directly: mac,
 # workstation, and vps. Never proxmox.
-claude_wanted() {
+claude_config_wanted() {
   case "$PLATFORM" in
     mac|vps|workstation) return 0 ;;
     *) return 1 ;;
@@ -185,36 +184,6 @@ update_opencode() {
     changed "opencode v$after installed"
   else
     changed "opencode v$before → v$after"
-  fi
-}
-
-# Claude Code from Anthropic's native installer on every route that gets it,
-# mac included: a per-user install into ~/.local/bin that needs no sudo and
-# updates itself in the background between runs. `claude update` only pulls
-# that forward, so a dotup run leaves nothing pending.
-update_claude() {
-  local before after
-
-
-  if ! command -v claude &>/dev/null; then
-    if ! run run_installer bash https://claude.ai/install.sh || ! command -v claude &>/dev/null; then
-      warn "claude code install failed"
-      return 0
-    fi
-    changed "claude v$(claude_version) installed"
-    return 0
-  fi
-
-  before=$(claude_version)
-  if ! run claude update; then
-    warn "claude code update failed"
-    return 0
-  fi
-  after=$(claude_version)
-  if [[ "$before" != "$after" ]]; then
-    changed "claude v$before → v$after"
-  else
-    success "claude v$after"
   fi
 }
 
