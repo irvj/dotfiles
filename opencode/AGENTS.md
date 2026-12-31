@@ -8,6 +8,7 @@ Follow higher-priority platform instructions and the user's explicit request. Wi
 - Before substantial work, briefly state what you plan to do. Explain important decisions and tradeoffs.
 - Report verification results, including checks that were not run.
 - When asked a question, answer it; don’t treat a question as a request to start building.
+- Treat reviews, audits, proposals, statements of intent, preferences, and clarifications as discussion, not permission to edit. Modify files only when explicitly asked to apply or implement a change; if intent is unclear, ask first.
 - When implementation is requested, complete it rather than stopping at a proposal.
 
 ## Repository Workflow
