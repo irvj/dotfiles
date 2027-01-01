@@ -10,11 +10,11 @@ lazygit_version()  { lazygit --version 2>/dev/null | sed -n 's/.*, version=\([^,
 starship_version() { starship --version 2>/dev/null | sed -n '1s/^starship //p' | grep . || echo "none"; }
 opencode_version() { opencode --version 2>/dev/null | sed -n '1s/^[^0-9]*//p' | grep . || echo "none"; }
 
-# Claude Code config and skills go on the routes you work from directly: mac,
-# workstation, and vps. Never proxmox.
+# Claude Code config and skills go on supported routes only when Claude Code
+# is installed. Never install them on proxmox.
 claude_config_wanted() {
   case "$PLATFORM" in
-    mac|vps|workstation) return 0 ;;
+    mac|vps|workstation) command -v claude &>/dev/null ;;
     *) return 1 ;;
   esac
 }

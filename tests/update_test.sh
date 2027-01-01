@@ -3,6 +3,8 @@
 test_mac_clean_run_twice() {
   setup_home mac
   dotup; assert_status 0; assert_output "steps finished in"
+  [[ -f "$HOME/.claude/CLAUDE.md" ]] || fail "Claude config was not installed"
+  [[ -f "$HOME/.claude/skills/frontend-design/SKILL.md" ]] || fail "Claude skill was not installed"
   refute_called "claude "
   dotup; assert_status 0; assert_output "steps finished in"
   refute_called "claude "
@@ -44,6 +46,10 @@ test_claude_code_is_not_installed_when_missing() {
   assert_status 0
   refute_called "claude.ai/install.sh"
   refute_called "claude "
+  [[ ! -e "$HOME/.claude/CLAUDE.md" ]] || fail "Claude config was installed without Claude Code"
+  [[ ! -e "$HOME/.claude/skills/frontend-design" ]] || fail "Claude skill was installed without Claude Code"
+  [[ -f "$HOME/.local/share/opencode/skills/frontend-design/SKILL.md" ]] ||
+    fail "OpenCode skill was not installed"
 }
 
 # --- pull ---
